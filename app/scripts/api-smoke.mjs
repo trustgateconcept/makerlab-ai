@@ -33,6 +33,17 @@ async function pollJob(token, id, { timeoutMs = 30000 } = {}) {
   throw new Error(`job ${id} did not finish within ${timeoutMs}ms`)
 }
 
+async function pollSchedule(token, id, timeoutMs = 25000) {
+  const started = Date.now()
+  while (Date.now() - started < timeoutMs) {
+    const { json } = await call('GET', '/v1/autopilot/schedules', { token })
+    const s = json.schedules?.find(x => x.id === id)
+    if (s && (s.status === 'published' || s.status === 'cancelled' || s.status === 'failed')) return s
+    await new Promise(r => setTimeout(r, 500))
+  }
+  return null
+}
+
 const health = await call('GET', '/health')
 check('health endpoint', health.status === 200 && health.json.ok === true)
 
@@ -98,6 +109,22 @@ const prodDone = await pollJob(token, prodJob.json.job.id)
 check('product job completes through packaging', prodDone.status === 'done' && prodDone.stage === 'done', `stage=${prodDone.stage}`)
 const prodUsage = (await call('GET', '/v1/me/usage', { token })).json
 check('product credit charged in ledger (25 -> 24)', prodUsage.user?.usage?.productsLeft === 24 && prodUsage.ledger?.some(l => l.reason === 'job_charge' && l.kind === 'product' && l.delta === -1), `productsLeft=${prodUsage.user?.usage?.productsLeft}`)
+
+// Autopilot entitlement + lifecycle (Hero 4): Pro blocked, Premium publishes when due.
+const schedBlocked = await call('POST', '/v1/autopilot/schedules', { token, body: { title: 'Smoke publish', platform: 'youtube', scheduledAt: Date.now() + 60000 } })
+check('non-premium schedule blocked with 403', schedBlocked.status === 403 && schedBlocked.json.error === 'plan_required', `status ${schedBlocked.status}`)
+const toPremium = await call('POST', '/v1/me/plan', { token, body: { plan: 'premium' } })
+check('premium plan applied', toPremium.json.user?.plan === 'premium')
+const sched = await call('POST', '/v1/autopilot/schedules', { token, body: { title: 'Smoke publish', platform: 'youtube', scheduledAt: Date.now() + 60000, payload: { hook: 'test hook' } } })
+check('premium schedule created', sched.status === 201 && sched.json.schedule?.status === 'scheduled', `status ${sched.status}`)
+const schedList = await call('GET', '/v1/autopilot/schedules', { token })
+check('schedule listed', schedList.json.schedules?.some(s => s.id === sched.json.schedule.id))
+const schedCancel = await call('POST', `/v1/autopilot/schedules/${sched.json.schedule.id}/cancel`, { token })
+check('schedule cancelled', schedCancel.json.schedule?.status === 'cancelled')
+const sched2 = await call('POST', '/v1/autopilot/schedules', { token, body: { title: 'Smoke publish 2', platform: 'instagram', scheduledAt: Date.now() + 800 } })
+check('second schedule created', sched2.status === 201)
+const pub = await pollSchedule(token, sched2.json.schedule.id)
+check('schedule auto-publishes when due', pub?.status === 'published' && !!pub.publishedAt, `status ${pub?.status}`)
 
 const projects = await call('GET', '/v1/projects', { token })
 check('projects list returns the project', projects.json.projects?.some(p => p.id === proj.json.id))

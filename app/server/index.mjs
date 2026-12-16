@@ -91,6 +91,19 @@ CREATE TABLE IF NOT EXISTS audit_log (
   meta TEXT,
   created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS schedules (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  platform TEXT NOT NULL DEFAULT 'youtube',
+  scheduled_at INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'scheduled',
+  payload TEXT,
+  error TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  published_at INTEGER
+);
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
 CREATE INDEX IF NOT EXISTS idx_ledger_user ON credit_ledger(user_id, id DESC);
 CREATE INDEX IF NOT EXISTS idx_projects_user ON projects(user_id, created_at DESC);
@@ -227,6 +240,26 @@ function tickJobs() {
 }
 setInterval(tickJobs, JOB_TICK_MS)
 
+// ---- autopilot publisher: due schedules go publishing -> published ---------
+// Simulated publish step (real YouTube/Instagram API lands here later); the
+// queue, entitlement and lifecycle around it are the real Phase-1 mechanism.
+function tickAutopilot() {
+  const nowMs = now()
+  const due = db.prepare("SELECT id, user_id FROM schedules WHERE status='scheduled' AND scheduled_at<=?").all(nowMs)
+  for (const s of due) {
+    db.prepare("UPDATE schedules SET status='publishing', updated_at=? WHERE id=?").run(nowMs, s.id)
+    audit(s.user_id, 'autopilot.publishing', { scheduleId: s.id })
+  }
+  const ready = db.prepare("SELECT id, user_id FROM schedules WHERE status='publishing' AND updated_at<=?").all(nowMs - 1400)
+  for (const s of ready) {
+    withTransaction(() => {
+      db.prepare("UPDATE schedules SET status='published', published_at=?, updated_at=? WHERE id=?").run(nowMs, nowMs, s.id)
+      audit(s.user_id, 'autopilot.published', { scheduleId: s.id })
+    })
+  }
+}
+setInterval(tickAutopilot, JOB_TICK_MS)
+
 // ---- http plumbing ---------------------------------------------------------
 function safeJson(text, fallback) {
   try { return text ? JSON.parse(text) : fallback } catch { return fallback }
@@ -304,6 +337,14 @@ function tryServeStatic(res, path) {
   res.writeHead(200, { 'content-type': MIME[ext] || 'application/octet-stream', 'content-length': body.length, 'cache-control': cache })
   res.end(body)
   return true
+}
+
+function scheduleView(s) {
+  return {
+    id: s.id, title: s.title, platform: s.platform, scheduledAt: s.scheduled_at,
+    status: s.status, payload: safeJson(s.payload, {}), error: s.error,
+    createdAt: s.created_at, updatedAt: s.updated_at, publishedAt: s.published_at,
+  }
 }
 
 const server = createServer(async (req, res) => {
@@ -460,6 +501,41 @@ const server = createServer(async (req, res) => {
         const job = db.prepare('SELECT * FROM jobs WHERE id = ? AND user_id = ?').get(jobMatch[1], me.id)
         if (!job) return send(res, 404, { error: 'not_found', message: 'Job not found.' })
         return send(res, 200, { job: jobView(job) })
+      }
+    }
+
+    // -- autopilot publishing queue (Premium/Ultimate entitlement) ----------
+    const schedMatch = path.match(/^\/v1\/autopilot\/schedules(?:\/([^/]+)\/cancel)?$/)
+    if (schedMatch) {
+      if (req.method === 'GET' && !schedMatch[1]) {
+        const rows = db.prepare('SELECT * FROM schedules WHERE user_id = ? ORDER BY scheduled_at ASC LIMIT 100').all(me.id)
+        return send(res, 200, { schedules: rows.map(scheduleView) })
+      }
+      if (req.method === 'POST' && !schedMatch[1]) {
+        if (!['premium', 'ultimate'].includes(me.plan)) {
+          return send(res, 403, { error: 'plan_required', required: 'premium', message: 'Autopilot is included on Premium and Ultimate.' })
+        }
+        const title = String(body.title || '').trim().slice(0, 200)
+        const platform = String(body.platform || 'youtube')
+        const scheduledAt = Number(body.scheduledAt)
+        if (!title || !['youtube', 'instagram'].includes(platform) || !Number.isFinite(scheduledAt) || scheduledAt <= 0) {
+          return send(res, 422, { error: 'invalid_schedule', message: 'Title, a valid platform and a scheduled time are required.' })
+        }
+        const id = randomUUID()
+        const at = Math.round(scheduledAt)
+        db.prepare('INSERT INTO schedules (id, user_id, title, platform, scheduled_at, status, payload, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+          .run(id, me.id, title, platform, at, 'scheduled', JSON.stringify(body.payload ?? {}).slice(0, 4000), now(), now())
+        audit(me.id, 'autopilot.scheduled', { scheduleId: id, platform, scheduledAt: at })
+        return send(res, 201, { schedule: scheduleView(db.prepare('SELECT * FROM schedules WHERE id = ?').get(id)) })
+      }
+      if (req.method === 'POST' && schedMatch[1]) {
+        const row = db.prepare('SELECT * FROM schedules WHERE id = ? AND user_id = ?').get(schedMatch[1], me.id)
+        if (!row) return send(res, 404, { error: 'not_found', message: 'Scheduled publish not found.' })
+        if (row.status === 'scheduled') {
+          db.prepare("UPDATE schedules SET status='cancelled', updated_at=? WHERE id=?").run(now(), row.id)
+          audit(me.id, 'autopilot.cancelled', { scheduleId: row.id })
+        }
+        return send(res, 200, { schedule: scheduleView(db.prepare('SELECT * FROM schedules WHERE id = ?').get(row.id)) })
       }
     }
 

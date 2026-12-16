@@ -40,7 +40,7 @@ same screens, but balances are browser-held and self-attested.
 Quality pipeline (runs alongside, gates every change):
   npm run build     → tsc -b + vite build        (typecheck + bundle)
   npm run check:a11y→ axe-core + custom rules    (12px floor, AA, 24px targets)
-  npm run test:api  → live API smoke test        (24 checks, needs server up)
+  npm run test:api  → live API smoke test        (30 checks, needs server up)
 ```
 
 Ports: SPA dev `5199` (whatever Vite prints), API `8787`. The SPA never calls
@@ -100,7 +100,7 @@ app/
     data/makerlab.db        SQLite state (git-ignored; created on first boot)
   scripts/
     a11y.mjs                legibility gate (Playwright-core + axe-core, Edge)
-    api-smoke.mjs           API verification (24 checks)
+    api-smoke.mjs           API verification (30 checks)
   vite.config.ts            dev/preview proxy /v1 + /health → :8787
   BACKEND.md                server run notes + API surface
 recon/FEATURES.md           feature map from the live reference product (research)
@@ -320,7 +320,7 @@ reverse-proxy `/v1` to the API or set `VITE_API_URL`. Back up `makerlab.db`
 
 ## 10. Verification ledger (evidence, Dec 2026)
 
-- `npm run test:api` → **24/24 PASS** (health, 401 unauth, register 201, Free grant 6/20, duplicate 409, wrong-password 401, login, project create, job queued, server charge 6→5, ledger charge row, job done at 100%, `__FAIL__` job failed, refund nets balance back, trend spend 10→9 + ledger row + drain→402, free product export 402, Pro grant ≥40, pro product export done 25→24, project list)
+- `npm run test:api` → **30/30 PASS** (health, 401 unauth, register 201, Free grant 6/20, duplicate 409, wrong-password 401, login, project create, job queued, server charge 6→5, ledger charge row, job done at 100%, `__FAIL__` job failed, refund nets balance back, trend spend 10→9 + ledger row + drain→402, free product export 402, Pro grant ≥40, pro product export done 25→24, non-premium schedule 403, premium schedule→cancelled, due schedule auto-published, project list)
 - Browser E2E (dev server + API): API login as Victor → password field present, token stored, sidebar shows server balances → wizard completed → job `done/100%`, ledger `job_charge −1` balance_after 5, UI re-synced to 5, zero console errors
 - `npm run build` → clean (tsc + Vite; only the known chunk-size advisory)
 - `npm run lint` → clean except pre-existing Fast-Refresh advisory in `ui.tsx`
@@ -374,6 +374,13 @@ first real generation stage (TTS or images) inside the existing job contract.
   first) — no jsPDF/JSZip. Verified: PDF opens with `%PDF` header from an actual browser download;
   EPUB validated structurally in Node (zip CRCs pass, OPF/chapters correct — the test browser blocked
   the second automatic download, app flow completed). Smoke now 24 checks; a11y light+dark 20/20.
+- **Hero 4 shipped: Autopilot publishing queue.** Server `schedules` table + publisher tick
+  (scheduled → publishing → published, audited; the publish step itself is simulated pending real
+  YouTube/Instagram APIs). Entitlement enforced server-side: Premium/Ultimate only (403
+  `plan_required` otherwise — Pro now sees the locked variant). UI: composer with slot suggestions,
+  grouped queue (Coming up / Published / Cancelled) auto-refreshing every 8s, stats, next-production
+  stages, and a **Draft library** fed by History (Hero 1/2 outputs) that loads into the composer.
+  Verified in-browser: Pro lock → upgrade → schedule in 10s → server published it. Smoke 30 checks.
 - **Live testing:** the Phase-1 server also serves the built SPA (`dist/`) on one origin
   (`npm run build && npm run server`) for local full-stack testing. The permanent public URL is
   **GitHub Pages: https://trustgateconcept.github.io/makerlab-ai/** (repo `trustgateconcept/makerlab-ai`,

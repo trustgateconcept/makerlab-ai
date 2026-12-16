@@ -119,6 +119,30 @@ export async function apiGetJob(id: string) {
   return request<{ job: ServerJob }>('GET', `/v1/jobs/${id}`)
 }
 
+export type ServerSchedule = {
+  id: string
+  title: string
+  platform: 'youtube' | 'instagram'
+  scheduledAt: number
+  status: 'scheduled' | 'publishing' | 'published' | 'cancelled' | 'failed'
+  payload: Record<string, unknown>
+  error: string | null
+  createdAt: number
+  publishedAt: number | null
+}
+
+export async function apiListSchedules() {
+  return request<{ schedules: ServerSchedule[] }>('GET', '/v1/autopilot/schedules')
+}
+
+export async function apiCreateSchedule(input: { title: string; platform: 'youtube' | 'instagram'; scheduledAt: number; payload?: Record<string, unknown> }) {
+  return request<{ schedule: ServerSchedule }>('POST', '/v1/autopilot/schedules', input)
+}
+
+export async function apiCancelSchedule(id: string) {
+  return request<{ schedule: ServerSchedule }>('POST', `/v1/autopilot/schedules/${id}/cancel`)
+}
+
 export async function apiHealth() {
   return request<{ ok: boolean }>('GET', '/v1/health')
 }
