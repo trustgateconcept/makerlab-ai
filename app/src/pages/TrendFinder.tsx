@@ -179,8 +179,15 @@ export default function TrendFinder() {
           <div className="h-fit rounded-xl bg-panel p-3.5">
             <div className="flex items-center gap-1.5 text-xs font-bold"><Lightbulb className="size-3.5 text-brand" />First 3 video hooks</div>
             <ul className="mt-2 space-y-2 text-xs leading-relaxed text-muted">
-              {profile.hooks.map(hk => <li key={hk}>“{hk}”</li>)}
+              {profile.hooks.map(hk => (
+                <li key={hk}>
+                  <button onClick={() => nav(`/video-maker?topic=${encodeURIComponent(active)}&hook=${encodeURIComponent(hk)}`)}
+                    aria-label={`Start a video with this hook: ${hk}`}
+                    className="text-left hover:text-brand hover:underline underline-offset-2">“{hk}”</button>
+                </li>
+              ))}
             </ul>
+            <p className="mt-2 text-xs text-subtle">Click a hook to start that video in Video Maker.</p>
             <Button size="sm" className="mt-3 w-full" icon={<Video className="size-3.5" />} onClick={() => nav(`/video-maker?topic=${encodeURIComponent(active)}`)}>
               Make the first video
             </Button>

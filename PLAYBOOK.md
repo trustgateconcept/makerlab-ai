@@ -359,6 +359,13 @@ first real generation stage (TTS or images) inside the existing job contract.
   "Affiliate-ready" filter/sort, modal "Promote like this channel" panel cross-linked into Trend Finder.
   Trend searches are now server-metered (`POST /v1/me/spend`, ledger `spend_trend`, 402 at zero on Free)
   with local-mode fallback on Pages. Verified: smoke 20/20, a11y light+dark 20/20, in-browser spend E2E.
+- **Hero 2 shipped: Video Maker for affiliates.** Trend Finder hooks are clickable and carry into the
+  wizard (`?topic=&hook=` — hook becomes the video title, shown as a removable chip); finished renders
+  show a **Promotion kit** on the Preview step: 3 title options, description with FTC-style affiliate
+  disclosure + offer link slot (from the topic's top offer angle), pinned comment, and tags — each with
+  copy-to-clipboard. The server job input records `promotion: {offerCategory, hook}` for traceability.
+  Verified in-browser end-to-end (hook → script title → server render done → kit rendered; clipboard
+  itself hangs in the embedded test browser, works in normal browsers).
 - **Live testing:** the Phase-1 server also serves the built SPA (`dist/`) on one origin
   (`npm run build && npm run server`) for local full-stack testing. The permanent public URL is
   **GitHub Pages: https://trustgateconcept.github.io/makerlab-ai/** (repo `trustgateconcept/makerlab-ai`,

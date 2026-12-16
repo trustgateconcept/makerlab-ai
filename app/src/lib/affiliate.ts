@@ -136,3 +136,40 @@ export function channelFit(c: Channel): ChannelFit {
   ]
   return { score, label: score >= 70 ? 'Strong' : score >= 45 ? 'Medium' : 'Weak', signals, offers: offerAnglesFor(c.niche) }
 }
+
+export const AFFILIATE_DISCLOSURE =
+  'Disclosure: some links in this description are affiliate links. If you buy through them I may earn a commission at no extra cost to you — it helps keep these videos independent.'
+
+export type PromotionKit = {
+  titles: string[]
+  description: string
+  pinnedComment: string
+  tags: string[]
+  offer: OfferAngle
+}
+
+/** Ready-to-paste YouTube promotion copy for a finished affiliate video. */
+export function promotionKit(topic: string, scriptTitle: string): PromotionKit {
+  const offer = offerAnglesFor(topic)[0]
+  const name = topic.replace(/\b\w/g, c => c.toUpperCase())
+  const titles = [...new Set([
+    scriptTitle,
+    `${name}: what actually works (beginner guide)`,
+    `I tried ${topic} for 30 days — honest results`,
+  ])].slice(0, 3)
+  const tags = [...new Set([topic, `${topic} guide`, `${topic} beginner`, 'faceless youtube', offer.category.toLowerCase()])].slice(0, 6)
+  const description = [
+    AFFILIATE_DISCLOSURE,
+    '',
+    `In this video: ${scriptTitle}`,
+    '',
+    'Tools & resources mentioned:',
+    `• ${offer.category} (${offer.payout}) — [YOUR AFFILIATE LINK]`,
+    '',
+    offer.angle,
+    '',
+    `Tags: ${tags.join(', ')}`,
+  ].join('\n')
+  const pinnedComment = `Start here: the full ${topic} breakdown is linked in the description (${offer.category}). Which part should I cover next?`
+  return { titles, description, pinnedComment, tags, offer }
+}

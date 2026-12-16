@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ArrowLeft, ArrowRight, Check, Clock, Download, Film, Lock, Play, Sparkles,
-  Volume2, Captions, RotateCcw,
+  Volume2, Captions, RotateCcw, Copy, Megaphone,
 } from 'lucide-react'
 import { Badge, Button, Card, Field, GradientArt, Input, Progress, Select, Textarea, cn } from '../components/ui'
 import { UpgradeModal } from '../components/Upgrade'
 import { useApp } from '../lib/store'
 import { ApiError, apiCreateProject, apiCreateVideoJob, apiGetJob, hasApiToken } from '../lib/api'
 import { makeScript, sleep, type Script } from '../lib/mock'
+import { offerAnglesFor, promotionKit } from '../lib/affiliate'
 import { videoFormats, voices } from '../lib/data'
 
 const steps = ['Format', 'Topic', 'Angle', 'Voice', 'Script', 'Visuals', 'Captions', 'Render', 'Preview']
@@ -22,6 +23,7 @@ export default function VideoWizard() {
   const [step, setStep] = useState(1)
   const [formatId, setFormatId] = useState(params.get('format') || 'long')
   const [topic, setTopic] = useState(params.get('topic') || '')
+  const [hook, setHook] = useState(params.get('hook') || '')
   const [tone, setTone] = useState('Documentary')
   const [audience, setAudience] = useState('Curious 25-44 year olds')
   const [voice, setVoice] = useState('atlas')
@@ -45,7 +47,8 @@ export default function VideoWizard() {
     if (!topic.trim()) { toast('Add a topic first.', 'warn'); return }
     setGenerating(true)
     await sleep(1400)
-    setScript(makeScript(topic, format, tone))
+    const s = makeScript(topic, format, tone)
+    setScript(hook ? { ...s, title: hook, hook } : s)
     setGenerating(false)
     setStep(5)
   }
@@ -62,6 +65,7 @@ export default function VideoWizard() {
         const { job } = await apiCreateVideoJob({
           topic, format: formatId, style, captionStyle, voice,
           music, scriptTitle: script?.title, projectId,
+          promotion: { offerCategory: offerAnglesFor(topic)[0].category, hook: hook || undefined },
         })
         setRendering(true); setProgress(job.progress)
         timer.current = window.setInterval(async () => {
@@ -128,6 +132,14 @@ export default function VideoWizard() {
     setStep(s => Math.min(9, s + 1))
   }
 
+  const copyText = (label: string, text: string) => {
+    navigator.clipboard.writeText(text)
+      .then(() => toast(`${label} copied — paste it into YouTube Studio.`, 'success'))
+      .catch(() => toast('Copy blocked by the browser.', 'warn'))
+  }
+
+  const promo = promotionKit(topic, script?.title ?? topic)
+
   return (
     <div>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -190,6 +202,13 @@ export default function VideoWizard() {
                 <Field label="Topic or working title" hint="Examples: “The lost city of Heracleion”, “5 habits that destroy focus”, “Why volcanoes cool the planet”">
                   <Input autoFocus value={topic} onChange={e => setTopic(e.target.value)} placeholder="Type a topic…" />
                 </Field>
+                {hook && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-brand/30 bg-brand-soft/40 p-3">
+                    <Megaphone className="size-4 shrink-0 text-brand" />
+                    <p className="min-w-0 flex-1 text-xs leading-relaxed text-muted">Hook from Trend Finder: <b className="text-ink">“{hook}”</b> — it becomes your video title.</p>
+                    <Button size="sm" variant="ghost" onClick={() => setHook('')}>Clear</Button>
+                  </div>
+                )}
                 <div className="flex flex-wrap gap-2">
                   {['The lost city of Heracleion', '5 habits that destroy focus', 'Why volcanoes cool the planet'].map(t => (
                     <button key={t} onClick={() => setTopic(t)} className="rounded-full border border-line px-2.5 py-1 text-xs text-muted hover:border-brand hover:text-brand">{t}</button>
@@ -342,6 +361,23 @@ export default function VideoWizard() {
                 <Button variant="outline" onClick={() => toast('.srt captions exported.', 'success')}>Captions (.srt)</Button>
                 <Button variant="ghost" onClick={() => { setStep(2); setDone(false); setProgress(0) }}>Make another</Button>
               </div>
+              <div className="mt-6 border-t border-line pt-5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Megaphone className="size-4 text-brand" />
+                  <h3 className="text-sm font-bold">Promotion kit — ready to paste</h3>
+                  <Badge tone="brand">{promo.offer.category}</Badge>
+                  <Badge tone="green">{promo.offer.payout}</Badge>
+                </div>
+                <p className="mt-1 max-w-2xl text-xs leading-relaxed text-muted">
+                  Built for this video's offer. Paste into YouTube Studio and replace [YOUR AFFILIATE LINK] with your tracking link — the disclosure line is required wherever links earn commission.
+                </p>
+                <div className="mt-4 space-y-4">
+                  <PromoBox title="Title options (pick one)" text={promo.titles.join('\n')} onCopy={copyText} />
+                  <PromoBox title="Description (with disclosure)" text={promo.description} onCopy={copyText} />
+                  <PromoBox title="Pinned comment" text={promo.pinnedComment} onCopy={copyText} />
+                  <PromoBox title="Tags" text={promo.tags.join(', ')} onCopy={copyText} />
+                </div>
+              </div>
             </div>
           )}
 
@@ -365,6 +401,7 @@ export default function VideoWizard() {
             <div className="mt-3 space-y-2 text-[0.8125rem]">
               <Row label="Format" value={format.name} />
               <Row label="Topic" value={topic || '—'} />
+              {hook && <Row label="Hook (Trend Finder)" value={hook} />}
               <Row label="Tone" value={tone} />
               <Row label="Voice" value={voices.find(v => v.id === voice)?.name ?? '—'} />
               <Row label="Style" value={style} />
@@ -397,6 +434,18 @@ export default function VideoWizard() {
 
 function Row({ label, value }: { label: string; value: string }) {
   return <div className="flex items-start justify-between gap-3"><span className="text-muted">{label}</span><span className="max-w-[65%] truncate text-right font-medium">{value}</span></div>
+}
+
+function PromoBox({ title, text, onCopy }: { title: string; text: string; onCopy: (label: string, text: string) => void }) {
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-bold">{title}</span>
+        <Button size="sm" variant="ghost" icon={<Copy className="size-3.5" />} onClick={() => onCopy(title, text)}>Copy</Button>
+      </div>
+      <div className="mt-1.5 whitespace-pre-wrap rounded-xl bg-panel p-3 text-xs leading-relaxed text-muted">{text}</div>
+    </div>
+  )
 }
 
 function captionsLabel(c: string) {
