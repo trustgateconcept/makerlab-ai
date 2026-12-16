@@ -112,7 +112,12 @@ function audit(userId, action, meta = {}) {
 // goes through adjust() inside one transaction so both always agree.
 const BALANCE_COLUMN = {
   video: 'videos_left', coach: 'coach_credits', image: 'images_left',
-  trend: 'trend_searches_left', website: 'website_builds_left',
+  trend: 'trend_searches_left', website: 'website_builds_left', product: 'products_left',
+}
+
+// Migration for databases created before product exports (Hero 3).
+if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === 'products_left')) {
+  db.exec('ALTER TABLE users ADD COLUMN products_left INTEGER NOT NULL DEFAULT 0')
 }
 
 function adjust(userId, kind, delta, reason, refType = null, refId = null) {
@@ -149,6 +154,7 @@ function publicUser(u) {
     usage: {
       videosLeft: u.videos_left, coachCredits: u.coach_credits, images: u.images_left,
       trendSearches: u.trend_searches_left, websiteBuilds: u.website_builds_left, minutes: u.minutes_used,
+      productsLeft: u.products_left ?? 0,
     },
   }
 }
@@ -183,34 +189,39 @@ if (process.env.SEED_DEMO !== '0' && !db.prepare("SELECT id FROM users WHERE ema
 
 // ---- job worker: advances queued jobs one stage per tick ------------------
 const STAGES = ['scripting', 'voicing', 'imaging', 'assembling', 'encoding']
+const PRODUCT_STAGES = ['outlining', 'writing', 'formatting', 'packaging']
+const CHARGE_KIND = { video_render: 'video', product_export: 'product' }
+const JOB_STAGES = { video_render: STAGES, product_export: PRODUCT_STAGES }
 
 function tickJobs() {
   const jobs = db.prepare("SELECT * FROM jobs WHERE status IN ('queued','running') ORDER BY created_at ASC LIMIT 5").all()
   for (const job of jobs) {
     const input = safeJson(job.input, {})
-    const idx = STAGES.indexOf(job.stage)
-    const failing = typeof input.topic === 'string' && input.topic.includes('__FAIL__')
+    const stages = JOB_STAGES[job.type] || STAGES
+    const idx = stages.indexOf(job.stage)
+    const failKey = typeof input.topic === 'string' ? input.topic : (typeof input.title === 'string' ? input.title : '')
+    const failing = failKey.includes('__FAIL__')
 
-    if (failing && job.stage === 'encoding') {
+    if (failing && job.stage === stages[stages.length - 1]) {
       withTransaction(() => {
         db.prepare("UPDATE jobs SET status='failed', stage='failed', error=?, updated_at=?, completed_at=? WHERE id=?")
           .run('Simulated render failure (input contained __FAIL__)', now(), now(), job.id)
-        adjust(job.user_id, 'video', 1, 'job_refund', 'job', job.id)
+        adjust(job.user_id, CHARGE_KIND[job.type] || 'video', 1, 'job_refund', 'job', job.id)
         audit(job.user_id, 'job.failed', { jobId: job.id, refunded: 1 })
       })
       continue
     }
 
-    if (idx >= STAGES.length - 1) {
+    if (idx >= stages.length - 1) {
       withTransaction(() => {
         db.prepare("UPDATE jobs SET status='done', stage='done', progress=100, updated_at=?, completed_at=? WHERE id=?")
           .run(now(), now(), job.id)
         audit(job.user_id, 'job.done', { jobId: job.id })
       })
     } else {
-      const stage = STAGES[idx + 1]
+      const stage = stages[idx + 1]
       db.prepare("UPDATE jobs SET status='running', stage=?, progress=?, updated_at=? WHERE id=?")
-        .run(stage, Math.round(((idx + 2) / (STAGES.length + 1)) * 100), now(), job.id)
+        .run(stage, Math.round(((idx + 2) / (stages.length + 1)) * 100), now(), job.id)
     }
   }
 }
@@ -364,7 +375,7 @@ const server = createServer(async (req, res) => {
       withTransaction(() => {
         db.prepare('UPDATE users SET plan = ? WHERE id = ?').run(plan, me.id)
         if (plan !== 'free') {
-          const grants = { video: 40, coach: 500, image: 50 }
+          const grants = { video: 40, coach: 500, image: 50, product: 25 }
           for (const [kind, floor] of Object.entries(grants)) {
             const col = BALANCE_COLUMN[kind]
             const cur = db.prepare(`SELECT ${col} bal FROM users WHERE id = ?`).get(me.id).bal
@@ -422,18 +433,20 @@ const server = createServer(async (req, res) => {
     if (jobMatch) {
       if (req.method === 'POST' && path === '/v1/jobs') {
         const type = String(body.type || 'video_render')
-        if (type !== 'video_render') return send(res, 422, { error: 'unsupported_job', message: `Job type "${type}" is not available yet.` })
+        const chargeKind = CHARGE_KIND[type]
+        if (!chargeKind) return send(res, 422, { error: 'unsupported_job', message: `Job type "${type}" is not available yet.` })
         const input = (body.input && typeof body.input === 'object') ? body.input : {}
         const result = withTransaction(() => {
-          const fresh = db.prepare('SELECT videos_left FROM users WHERE id = ?').get(me.id)
-          if (fresh.videos_left < 1) {
-            const err = new Error('Not enough video credits on this plan.')
+          const col = BALANCE_COLUMN[chargeKind]
+          const fresh = db.prepare(`SELECT ${col} AS bal FROM users WHERE id = ?`).get(me.id)
+          if (fresh.bal < 1) {
+            const err = new Error(`Not enough ${chargeKind} credits on this plan.`)
             err.status = 402; err.code = 'insufficient_credits'; throw err
           }
           const id = randomUUID()
           db.prepare('INSERT INTO jobs (id, user_id, project_id, type, status, stage, progress, input, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            .run(id, me.id, body.projectId || null, type, 'queued', 'scripting', 5, JSON.stringify(input), now(), now())
-          adjust(me.id, 'video', -1, 'job_charge', 'job', id)
+            .run(id, me.id, body.projectId || null, type, 'queued', JOB_STAGES[type][0], 5, JSON.stringify(input), now(), now())
+          adjust(me.id, chargeKind, -1, 'job_charge', 'job', id)
           audit(me.id, 'job.created', { jobId: id, type })
           return db.prepare('SELECT * FROM jobs WHERE id = ?').get(id)
         })

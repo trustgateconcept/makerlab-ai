@@ -5,7 +5,7 @@ import { defaultConfig, mergeConfig, parseHex, shade, tint, toHex, type AppConfi
 import { ApiError, apiLogin, apiLogout, apiMe, apiRegister, apiSetPlan, setToken, type ServerUser } from './api'
 
 type User = { name: string; email: string; plan: Plan }
-type Usage = { videosLeft: number; coachCredits: number; images: number; trendSearches: number; websiteBuilds: number; minutes: number }
+type Usage = { videosLeft: number; coachCredits: number; images: number; trendSearches: number; websiteBuilds: number; minutes: number; productsLeft: number }
 type Toast = { id: number; message: string; kind: 'info' | 'success' | 'warn' }
 export type Prefs = { textScale: 'default' | 'large' | 'xlarge'; highContrast: boolean; reduceMotion: boolean; theme: 'light' | 'dark' }
 
@@ -53,6 +53,7 @@ function usageFor(limits: AppConfig['limits']): Usage {
     trendSearches: limits.trendSearches,
     websiteBuilds: limits.websiteBuilds,
     minutes: 0,
+    productsLeft: limits.products,
   }
 }
 
@@ -61,7 +62,9 @@ function load(): Persisted & { config: AppConfig } {
     const raw = localStorage.getItem(KEY)
     if (raw) {
       const saved = JSON.parse(raw) as Persisted
-      return { ...saved, config: mergeConfig(saved.config) }
+      const config = mergeConfig(saved.config)
+      // Fill any usage fields older saves don't have yet (e.g. productsLeft).
+      return { ...saved, config, usage: { ...usageFor(config.limits), ...saved.usage } }
     }
   } catch {
     /* ignore corrupt state */
@@ -200,6 +203,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           videosLeft: Math.max(u.videosLeft, 40),
           coachCredits: Math.max(u.coachCredits, 500),
           images: Math.max(u.images, 50),
+          productsLeft: Math.max(u.productsLeft, 25),
         }))
       }
       // When signed in against the API, the server record is authoritative.
@@ -234,6 +238,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         coachCredits: Math.min(u.coachCredits, limits.coachCredits),
         trendSearches: Math.min(u.trendSearches, limits.trendSearches),
         websiteBuilds: Math.min(u.websiteBuilds, limits.websiteBuilds),
+        productsLeft: Math.min(u.productsLeft, limits.products),
       }))
     },
     setPrice(plan, p) {
@@ -253,6 +258,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         coachCredits: Math.min(u.coachCredits, defaultConfig.limits.coachCredits),
         trendSearches: Math.min(u.trendSearches, defaultConfig.limits.trendSearches),
         websiteBuilds: Math.min(u.websiteBuilds, defaultConfig.limits.websiteBuilds),
+        productsLeft: Math.min(u.productsLeft, defaultConfig.limits.products),
       }))
     },
     reset() {

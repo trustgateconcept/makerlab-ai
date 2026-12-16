@@ -59,7 +59,7 @@ await page.evaluate(({ scale, contrast, theme }) => {
   if (scale !== 'default' || contrast || theme === 'dark') {
     localStorage.setItem('makerlab-state-v1', JSON.stringify({
       user: { name: 'Victor', email: 'victor@example.com', plan: 'free' },
-      usage: { videosLeft: 6, coachCredits: 20, images: 0, trendSearches: 10, websiteBuilds: 3, minutes: 0 },
+      usage: { videosLeft: 6, coachCredits: 20, images: 0, trendSearches: 10, websiteBuilds: 3, minutes: 0, productsLeft: 0 },
       history: [],
       prefs: { textScale: scale, highContrast: contrast, reduceMotion: false, theme },
     }))

@@ -226,6 +226,8 @@ export default function Admin() {
                 onChange={n => setLimits({ trendSearches: n })} />
               <NumberField id="limit-sites" label="Website builds" unit="sites" value={config.limits.websiteBuilds}
                 onChange={n => setLimits({ websiteBuilds: n })} />
+              <NumberField id="limit-products" label="Product exports (Free)" unit="exports" value={config.limits.products}
+                onChange={n => setLimits({ products: n })} hint="0 = paywall at export; Pro grants 25." />
             </div>
 
             <div className="mt-4 flex flex-wrap gap-2 rounded-xl bg-panel p-3 text-[0.8125rem] text-muted">

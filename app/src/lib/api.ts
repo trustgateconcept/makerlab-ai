@@ -17,6 +17,7 @@ export type ServerUsage = {
   trendSearches: number
   websiteBuilds: number
   minutes: number
+  productsLeft: number
 }
 
 export type ServerUser = { id: string; name: string; email: string; plan: string; usage: ServerUsage }
@@ -108,6 +109,10 @@ export async function apiCreateProject(type: string, title: string, payload: Rec
 
 export async function apiCreateVideoJob(input: Record<string, unknown>) {
   return request<{ job: ServerJob }>('POST', '/v1/jobs', { type: 'video_render', input })
+}
+
+export async function apiCreateProductJob(input: Record<string, unknown>) {
+  return request<{ job: ServerJob }>('POST', '/v1/jobs', { type: 'product_export', input })
 }
 
 export async function apiGetJob(id: string) {

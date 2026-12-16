@@ -1,15 +1,18 @@
 import { useState } from 'react'
 import { BookOpen, Download, FileText, ArrowRight, ArrowLeft, Sparkles, Lock, Plus } from 'lucide-react'
-import { Badge, Button, Card, Field, Input, PageHeader, Select, Textarea, cn } from '../components/ui'
-import { LockedFeature, UpgradeModal } from '../components/Upgrade'
+import { Badge, Button, Card, Field, Input, PageHeader, Progress, Select, Textarea, cn } from '../components/ui'
+import { UpgradeModal } from '../components/Upgrade'
 import { useApp } from '../lib/store'
 import { makeProductOutline, sleep } from '../lib/mock'
+import { ApiError, apiCreateProductJob, apiGetJob, hasApiToken } from '../lib/api'
+import { buildPdf } from '../lib/pdf'
+import { buildEpub } from '../lib/epub'
 
 const kinds = ['Ebook', 'Planner', 'Spreadsheet', 'Journal', 'Workbook'] as const
 type Kind = typeof kinds[number]
 
 export default function ProductMaker() {
-  const { user, addHistory, toast } = useApp()
+  const { user, usage, spend, syncMe, addHistory, toast } = useApp()
   const [kind, setKind] = useState<Kind>('Ebook')
   const [idea, setIdea] = useState('')
   const [audience, setAudience] = useState('Beginners who want a simple system')
@@ -18,6 +21,8 @@ export default function ProductMaker() {
   const [outline, setOutline] = useState<ReturnType<typeof makeProductOutline> | null>(null)
   const [activeChapter, setActiveChapter] = useState(1)
   const [upgrade, setUpgrade] = useState(false)
+  const [exporting, setExporting] = useState<null | 'pdf' | 'epub'>(null)
+  const [exportProgress, setExportProgress] = useState(0)
 
   const locked = user?.plan === 'free'
 
@@ -32,23 +37,70 @@ export default function ProductMaker() {
     toast(`${kind} outline ready — ${o.chapters.length} chapters.`, 'success')
   }
 
+  const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'product'
+
+  // Export is the paywall (Hero 3): server-metered product job first, real
+  // PDF/ePub file generated client-side once the job completes. Free plan
+  // (0 product credits) hits the upgrade dialog here — at the moment of value.
+  const exportFile = async (format: 'pdf' | 'epub') => {
+    if (!outline || exporting) return
+    const sections = outline.chapters.map(c => ({ heading: c.title, body: c.summary }))
+    const download = () => {
+      const blob = format === 'pdf'
+        ? buildPdf(outline.title, kind, outline.subtitle, sections)
+        : buildEpub(outline.title, kind, outline.subtitle, sections)
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `${slug(outline.title)}.${format}`
+      a.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000)
+      toast(`${format.toUpperCase()} exported — check your downloads.`, 'success')
+    }
+    setExporting(format)
+    setExportProgress(5)
+    try {
+      if (hasApiToken()) {
+        try {
+          const { job } = await apiCreateProductJob({ title: outline.title, kind, format, chapters: outline.chapters.length, idea })
+          for (let i = 0; i < 40; i++) {
+            await sleep(700)
+            const { job: j } = await apiGetJob(job.id)
+            setExportProgress(j.progress)
+            if (j.status === 'done') { download(); void syncMe(); return }
+            if (j.status === 'failed' || j.status === 'error') {
+              toast('Export failed on the server — your credit was refunded.', 'warn')
+              void syncMe()
+              return
+            }
+          }
+          toast('Export is taking longer than usual — it will appear in History.', 'warn')
+          return
+        } catch (e) {
+          if (e instanceof ApiError && e.status === 402) { setUpgrade(true); return }
+          if (e instanceof ApiError) { toast(e.message, 'warn'); return }
+          // Network error: fall through to local mode.
+        }
+      }
+      if (user?.plan === 'free') { setUpgrade(true); return }
+      if (!spend('productsLeft')) { setUpgrade(true); return }
+      download()
+    } finally {
+      setExporting(null)
+      setExportProgress(0)
+    }
+  }
+
   return (
     <div>
       <PageHeader
         eyebrow="Create"
         title="Product Maker"
         sub="Turn one idea into a finished ebook, planner, spreadsheet, journal or workbook — outline, chapters and export."
-        right={<Badge tone={locked ? 'amber' : 'brand'}>{locked ? 'Pro feature' : `${kind} draft`}</Badge>}
+        right={<Badge tone={locked ? 'amber' : 'brand'}>{locked ? `Export is Pro · ${usage.productsLeft} credits` : `${kind} draft`}</Badge>}
         />
 
-      {locked ? (
-        <LockedFeature
-          title="Product Maker"
-          desc="Generate complete ebooks, planners, spreadsheets, journals and workbooks with AI outlines and export-ready layouts. Included from Pro."
-          onUpgrade={() => setUpgrade(true)}
-        />
-      ) : (
-        <div className="grid gap-4 lg:grid-cols-[360px_1fr]">
+      <div className="grid gap-4 lg:grid-cols-[360px_1fr]">
           <Card className="h-fit p-5">
             <h2 className="text-sm font-bold">What are you making?</h2>
             <div className="mt-3 grid grid-cols-2 gap-2">
@@ -67,7 +119,7 @@ export default function ProductMaker() {
               <Field label="Length"><Select value={length} onChange={e => setLength(e.target.value)}>{['5 chapters', '7 chapters', '10 chapters', '12 chapters'].map(l => <option key={l}>{l}</option>)}</Select></Field>
               <Button className="w-full" loading={busy} onClick={generate} icon={<Sparkles className="size-4" />}>{busy ? 'Writing outline…' : 'Generate outline'}</Button>
               <div className="rounded-xl bg-panel p-3 text-xs leading-relaxed text-muted">
-                <Lock className="mb-1 size-3.5 text-brand" /> Exports are unlocked on paid plans. This clone simulates PDF / ePub / GoodNotes export.
+                <Lock className="mb-1 size-3.5 text-brand" /> Outlines are free to generate. PDF/ePub export uses 1 product credit (Pro+) — the paywall lives at export, so you only upgrade when you're ready to ship the file.
               </div>
             </div>
           </Card>
@@ -109,10 +161,13 @@ export default function ProductMaker() {
                       <p className="mt-1 text-sm text-muted">{outline.subtitle}</p>
                     </div>
                     <div className="flex gap-2">
-                      <Button size="sm" variant="outline" icon={<FileText className="size-3.5" />} onClick={() => toast('ePub export queued — mocked locally.', 'success')}>ePub</Button>
-                      <Button size="sm" icon={<Download className="size-3.5" />} onClick={() => toast('PDF (print-ready) download started — mocked.', 'success')}>Export PDF</Button>
+                      <Button size="sm" variant="outline" icon={<FileText className="size-3.5" />} loading={exporting === 'epub'} disabled={!!exporting} onClick={() => void exportFile('epub')}>ePub</Button>
+                      <Button size="sm" icon={<Download className="size-3.5" />} loading={exporting === 'pdf'} disabled={!!exporting} onClick={() => void exportFile('pdf')}>Export PDF</Button>
                     </div>
                   </div>
+                  {exporting && (
+                    <div className="mt-3 max-w-sm"><Progress value={exportProgress} label={`Formatting ${exporting.toUpperCase()} on the server…`} /></div>
+                  )}
 
                   <div className="mt-5 rounded-2xl border border-line bg-panel p-5">
                     {(() => {
@@ -148,7 +203,6 @@ export default function ProductMaker() {
             )}
           </div>
         </div>
-      )}
 
       <UpgradeModal open={upgrade} onClose={() => setUpgrade(false)} />
     </div>

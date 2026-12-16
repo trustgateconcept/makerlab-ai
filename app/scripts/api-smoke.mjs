@@ -84,8 +84,20 @@ for (let i = 0; i < 12 && drained.status === 200; i++) {
 }
 check('trend credits exhaust with 402', drained.status === 402 && drained.json.error === 'insufficient_credits', `status ${drained.status}`)
 
+// Paywall at export (Hero 3): Free has 0 product credits.
+const freeExport = await call('POST', '/v1/jobs', { token, body: { type: 'product_export', input: { title: 'Free Guide' } } })
+check('free product export blocked with 402', freeExport.status === 402 && freeExport.json.error === 'insufficient_credits', `status ${freeExport.status}`)
+
 const upgraded = await call('POST', '/v1/me/plan', { token, body: { plan: 'pro' } })
 check('plan switch to pro raises balances', upgraded.json.user?.usage?.videosLeft >= 40, `videosLeft=${upgraded.json.user?.usage?.videosLeft}`)
+
+// Pro product export (Hero 3): granted 25, charged 1, completes packaging.
+const prodJob = await call('POST', '/v1/jobs', { token, body: { type: 'product_export', input: { title: 'Smoke Guide', kind: 'Ebook', format: 'pdf', chapters: 7 } } })
+check('product export job queued on pro', prodJob.status === 201 && prodJob.json.job?.type === 'product_export', `status ${prodJob.status}`)
+const prodDone = await pollJob(token, prodJob.json.job.id)
+check('product job completes through packaging', prodDone.status === 'done' && prodDone.stage === 'done', `stage=${prodDone.stage}`)
+const prodUsage = (await call('GET', '/v1/me/usage', { token })).json
+check('product credit charged in ledger (25 -> 24)', prodUsage.user?.usage?.productsLeft === 24 && prodUsage.ledger?.some(l => l.reason === 'job_charge' && l.kind === 'product' && l.delta === -1), `productsLeft=${prodUsage.user?.usage?.productsLeft}`)
 
 const projects = await call('GET', '/v1/projects', { token })
 check('projects list returns the project', projects.json.projects?.some(p => p.id === proj.json.id))

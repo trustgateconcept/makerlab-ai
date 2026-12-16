@@ -38,6 +38,8 @@ export type AppConfig = {
     coachCredits: number
     trendSearches: number
     websiteBuilds: number
+    /** Free-plan product exports. 0 = paywall at export (Pro grants 25). */
+    products: number
   }
   /** Server-side source of truth in production. Editable here for the demo. */
   prices: Record<Plan, { monthly: number; annual: number }>
@@ -70,7 +72,7 @@ export const defaultConfig: AppConfig = {
     supportEmail: 'support@makerlab.ai',
     accent: '#6d4af5',
   },
-  limits: { videos: 6, coachCredits: 20, trendSearches: 10, websiteBuilds: 3 },
+  limits: { videos: 6, coachCredits: 20, trendSearches: 10, websiteBuilds: 3, products: 0 },
   prices: {
     free: { monthly: 0, annual: 0 },
     pro: { monthly: 44, annual: 249 },

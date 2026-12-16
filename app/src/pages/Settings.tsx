@@ -221,6 +221,7 @@ export default function Settings() {
                   <Progress label={`AI images (${usage.images} of 50)`} value={(usage.images / 50) * 100} />
                   <Progress label={`Coach credits (${usage.coachCredits} left)`} value={(usage.coachCredits / Math.max(1, config.limits.coachCredits)) * 100} />
                   <Progress label={`Trend searches (${usage.trendSearches} left)`} value={(usage.trendSearches / Math.max(1, config.limits.trendSearches)) * 100} />
+                  <Progress label={`Product exports (${usage.productsLeft} left)`} value={(usage.productsLeft / Math.max(1, config.limits.products)) * 100} />
                 </div>
               </Card>
               <Card className="p-5">
