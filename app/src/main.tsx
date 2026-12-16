@@ -7,13 +7,13 @@ import { AppProvider } from './lib/store'
 import { ErrorBoundary } from './components/ErrorBoundary'
 
 // GitHub Pages SPA fallback: public/404.html redirects unknown paths to
-// /?r=<original-path>; restore the real URL before the router mounts.
+// /?r=<app-relative path>; restore the full URL (with Pages base prefix)
+// before the router mounts.
+const basename = import.meta.env.BASE_URL.replace(/\/$/, '') || undefined
 const redirect = new URLSearchParams(location.search).get('r')
 if (redirect && redirect.startsWith('/')) {
-  history.replaceState(null, '', redirect)
+  history.replaceState(null, '', `${basename ?? ''}${redirect}`)
 }
-
-const basename = import.meta.env.BASE_URL.replace(/\/$/, '') || undefined
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
