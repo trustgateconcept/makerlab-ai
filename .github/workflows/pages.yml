@@ -31,10 +31,6 @@ jobs:
         env:
           # Project Pages serve from /<repo>/ — asset URLs must include it.
           VITE_BASE: /${{ github.event.repository.name }}/
-      - uses: actions/configure-pages@v5
-        with:
-          # Auto-enable Pages (workflow source) on first run — no manual toggle needed.
-          enablement: true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: app/dist
