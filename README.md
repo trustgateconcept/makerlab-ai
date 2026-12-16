@@ -19,6 +19,8 @@ Open http://localhost:5173 (or the port Vite prints). With the API server runnin
 account: seeded demo user `victor@example.com / demo1234`, or any new email registers on first sign-in.
 Without the server, the app runs in local demo mode exactly as before. Verify the API with `npm run test:api`.
 
+**Live demo:** https://trustgateconcept.github.io/makerlab-ai/ — GitHub Pages, auto-deployed from `main` on every push (`.github/workflows/pages.yml`). Runs in local demo mode (no backend); use the local stack above for real accounts/credits/jobs.
+
 Production build: `npm run build` then `npm run preview`.
 
 ## What's included

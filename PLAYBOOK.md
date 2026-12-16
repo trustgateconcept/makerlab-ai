@@ -353,7 +353,10 @@ first real generation stage (TTS or images) inside the existing job contract.
   (product pages, lead magnets, Autopilot). Hero-flow drill-downs are chosen against this
   persona, together with the owner, before any of them is deepened.
 - **Dark mode shipped** (see §10 evidence) — part of the vision-friendly mandate.
-- **Live testing:** the Phase-1 server now also serves the built SPA (`dist/`) on one origin
-  (`npm run build && npm run server`), exposed for owner testing via a Cloudflare quick tunnel.
-  The tunnel URL is ephemeral (changes on restart); a named tunnel + custom domain replaces it
-  before any public sharing.
+- **Live testing:** the Phase-1 server also serves the built SPA (`dist/`) on one origin
+  (`npm run build && npm run server`) for local full-stack testing. The permanent public URL is
+  **GitHub Pages: https://trustgateconcept.github.io/makerlab-ai/** (repo `trustgateconcept/makerlab-ai`,
+  Actions workflow `.github/workflows/pages.yml`, auto-deploys on push to `main`). Pages runs the SPA
+  in local demo mode (no `/v1` backend; login falls back gracefully). Cloudflare quick tunnels were
+  abandoned — both issued hostnames returned NXDOMAIN. A custom domain + named tunnel (or VPS deploy
+  of the API) replaces Pages when the backend must go live too.
