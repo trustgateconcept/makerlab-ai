@@ -1,0 +1,83 @@
+// Phase-1 API smoke test. Requires the server:  npm run server
+// Usage:  npm run test:api   (API_URL=http://localhost:8787 by default)
+
+const BASE = (process.env.API_URL || 'http://localhost:8787').replace(/\/$/, '')
+const stamp = Date.now()
+const email = `smoke-${stamp}@example.com`
+let failures = 0
+
+const check = (name, cond, extra = '') => {
+  console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? ` — ${extra}` : ''}`)
+  if (!cond) failures++
+}
+
+async function call(method, path, { token, body } = {}) {
+  const res = await fetch(`${BASE}${path}`, {
+    method,
+    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  })
+  const text = await res.text()
+  let json = {}
+  try { json = text ? JSON.parse(text) : {} } catch { /* keep {} */ }
+  return { status: res.status, json }
+}
+
+async function pollJob(token, id, { timeoutMs = 30000 } = {}) {
+  const started = Date.now()
+  while (Date.now() - started < timeoutMs) {
+    const { json } = await call('GET', `/v1/jobs/${id}`, { token })
+    if (json.job?.status === 'done' || json.job?.status === 'failed' || json.job?.status === 'error') return json.job
+    await new Promise(r => setTimeout(r, 400))
+  }
+  throw new Error(`job ${id} did not finish within ${timeoutMs}ms`)
+}
+
+const health = await call('GET', '/health')
+check('health endpoint', health.status === 200 && health.json.ok === true)
+
+const unauth = await call('GET', '/v1/me')
+check('unauthenticated /v1/me is 401', unauth.status === 401)
+
+const reg = await call('POST', '/v1/auth/register', { body: { name: 'Smoke Tester', email, password: 'smoke-pass-123' } })
+check('register creates account', reg.status === 201 && !!reg.json.token, `status ${reg.status}`)
+const token = reg.json.token
+check('free grant: 6 videos / 20 coach credits', reg.json.user?.usage?.videosLeft === 6 && reg.json.user?.usage?.coachCredits === 20)
+
+const dup = await call('POST', '/v1/auth/register', { body: { name: 'Dup', email, password: 'smoke-pass-123' } })
+check('duplicate email rejected (409)', dup.status === 409)
+
+const badLogin = await call('POST', '/v1/auth/login', { body: { email, password: 'wrong-password' } })
+check('wrong password rejected (401)', badLogin.status === 401)
+
+const login = await call('POST', '/v1/auth/login', { body: { email, password: 'smoke-pass-123' } })
+check('login works', login.status === 200 && !!login.json.token)
+
+const proj = await call('POST', '/v1/projects', { token, body: { type: 'video', title: 'Smoke project', payload: { topic: 'deep sea smoke test' } } })
+check('project created', proj.status === 201 && !!proj.json.id)
+
+const job = await call('POST', '/v1/jobs', { token, body: { type: 'video_render', projectId: proj.json.id, input: { topic: 'deep sea smoke test' } } })
+check('video job queued', job.status === 201 && job.json.job?.status === 'queued', `status ${job.status}`)
+
+const before = (await call('GET', '/v1/me/usage', { token })).json
+check('job charge deducted server-side (6 -> 5)', before.user?.usage?.videosLeft === 5, `videosLeft=${before.user?.usage?.videosLeft}`)
+check('ledger records the charge', before.ledger?.some(l => l.reason === 'job_charge' && l.delta === -1))
+
+const done = await pollJob(token, job.json.job.id)
+check('job completes through stages', done.status === 'done' && done.progress === 100 && done.stage === 'done', `stage=${done.stage} progress=${done.progress}`)
+
+const failJob = await call('POST', '/v1/jobs', { token, body: { type: 'video_render', input: { topic: '__FAIL__ smoke' } } })
+const failed = await pollJob(token, failJob.json.job.id)
+check('failing job ends failed', failed.status === 'failed', `status=${failed.status}`)
+const after = (await call('GET', '/v1/me/usage', { token })).json
+check('failure refunds the credit (charge -1 then refund +1, net still 5)', after.user?.usage?.videosLeft === 5, `videosLeft=${after.user?.usage?.videosLeft}`)
+check('ledger records refund', after.ledger?.some(l => l.reason === 'job_refund' && l.delta === 1))
+
+const upgraded = await call('POST', '/v1/me/plan', { token, body: { plan: 'pro' } })
+check('plan switch to pro raises balances', upgraded.json.user?.usage?.videosLeft >= 40, `videosLeft=${upgraded.json.user?.usage?.videosLeft}`)
+
+const projects = await call('GET', '/v1/projects', { token })
+check('projects list returns the project', projects.json.projects?.some(p => p.id === proj.json.id))
+
+console.log(failures ? `\nFAIL: ${failures} check(s) failed` : '\nPASS: API smoke test — auth, ledger, jobs, refund and plan grant all verified.')
+process.exit(failures ? 1 : 0)

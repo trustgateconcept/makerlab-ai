@@ -1,0 +1,114 @@
+/**
+ * Client for the Phase-1 API (app/server/index.mjs).
+ *
+ * Base URL: VITE_API_URL, or '' — in dev, Vite proxies /v1 to the API server
+ * (see vite.config.ts), so the SPA talks to its own origin. When no server is
+ * reachable, callers fall back to the local demo mode in lib/store.tsx.
+ *
+ * A network failure throws a plain TypeError (fetch); a server response with
+ * an error status throws ApiError. That distinction lets login decide between
+ * "server is down, use local demo" and "wrong password, do not sign in".
+ */
+
+export type ServerUsage = {
+  videosLeft: number
+  coachCredits: number
+  images: number
+  trendSearches: number
+  websiteBuilds: number
+  minutes: number
+}
+
+export type ServerUser = { id: string; name: string; email: string; plan: string; usage: ServerUsage }
+
+export type ServerJob = {
+  id: string
+  projectId: string | null
+  type: string
+  status: 'queued' | 'running' | 'done' | 'failed' | 'error'
+  stage: string
+  progress: number
+  error: string | null
+}
+
+export class ApiError extends Error {
+  status: number
+  code: string
+  constructor(status: number, code: string, message: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.code = code
+  }
+}
+
+const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? ''
+const TOKEN_KEY = 'makerlab-token'
+
+export function getToken() {
+  try { return localStorage.getItem(TOKEN_KEY) } catch { return null }
+}
+
+export function setToken(token: string | null) {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token)
+    else localStorage.removeItem(TOKEN_KEY)
+  } catch { /* storage unavailable */ }
+}
+
+export function hasApiToken() {
+  return !!getToken()
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const token = getToken()
+  const res = await fetch(`${BASE}${path}`, {
+    method,
+    headers: {
+      'content-type': 'application/json',
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  })
+  const text = await res.text()
+  const json = text ? JSON.parse(text) : {}
+  if (!res.ok) throw new ApiError(res.status, json.error || 'api_error', json.message || `Request failed (${res.status})`)
+  return json as T
+}
+
+export async function apiRegister(name: string, email: string, password: string) {
+  return request<{ token: string; user: ServerUser }>('POST', '/v1/auth/register', { name, email, password })
+}
+
+export async function apiLogin(email: string, password: string) {
+  return request<{ token: string; user: ServerUser }>('POST', '/v1/auth/login', { email, password })
+}
+
+export async function apiLogout() {
+  try { await request('POST', '/v1/auth/logout') } catch { /* session may already be gone */ }
+  setToken(null)
+}
+
+export async function apiMe() {
+  return request<{ user: ServerUser }>('GET', '/v1/me')
+}
+
+export async function apiSetPlan(plan: string) {
+  return request<{ user: ServerUser }>('POST', '/v1/me/plan', { plan })
+}
+
+export async function apiCreateProject(type: string, title: string, payload: Record<string, unknown>) {
+  return request<{ id: string }>('POST', '/v1/projects', { type, title, payload })
+}
+
+export async function apiCreateVideoJob(input: Record<string, unknown>) {
+  return request<{ job: ServerJob }>('POST', '/v1/jobs', { type: 'video_render', input })
+}
+
+export async function apiGetJob(id: string) {
+  return request<{ job: ServerJob }>('GET', `/v1/jobs/${id}`)
+}
+
+export async function apiHealth() {
+  return request<{ ok: boolean }>('GET', '/v1/health')
+}

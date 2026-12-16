@@ -1,0 +1,14 @@
+# Media / large local files — never commit
+*.mp4
+Training Videos REA/
+makerlab doc/
+
+# Local Phase-1 API state (also covered in app/.gitignore; belt and braces)
+app/server/data/
+*.db
+*.db-wal
+*.db-shm
+
+# Secrets
+.env
+.env.local

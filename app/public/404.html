@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>MakerLab AI</title>
+    <!-- GitHub Pages serves this file for unknown paths (SPA fallback).
+         Bounce to the app root carrying the original path in ?r=, which
+         src/main.tsx restores before the router mounts. -->
+    <script>
+      var parts = location.pathname.split('/');
+      var base = '/' + parts[1] + '/';
+      var rest = parts.slice(2).join('/');
+      location.replace(base + '?r=' + encodeURIComponent('/' + rest + location.search + location.hash));
+    </script>
+  </head>
+  <body>
+    <p>Redirecting…</p>
+  </body>
+</html>

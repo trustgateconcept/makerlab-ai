@@ -1,0 +1,275 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import type { HistoryItem, Plan } from './data'
+import { seedHistory } from './data'
+import { defaultConfig, mergeConfig, parseHex, shade, tint, toHex, type AppConfig, type ToolId, type ToolState } from './config'
+import { ApiError, apiLogin, apiLogout, apiMe, apiRegister, apiSetPlan, setToken, type ServerUser } from './api'
+
+type User = { name: string; email: string; plan: Plan }
+type Usage = { videosLeft: number; coachCredits: number; images: number; trendSearches: number; websiteBuilds: number; minutes: number }
+type Toast = { id: number; message: string; kind: 'info' | 'success' | 'warn' }
+export type Prefs = { textScale: 'default' | 'large' | 'xlarge'; highContrast: boolean; reduceMotion: boolean; theme: 'light' | 'dark' }
+
+type State = {
+  user: User | null
+  usage: Usage
+  history: HistoryItem[]
+  toasts: Toast[]
+  prefs: Prefs
+  config: AppConfig
+  // With a password the API server is authoritative (register-on-first-login
+  // for the demo). Without a reachable server, falls back to local demo mode.
+  login: (name: string, email: string, password?: string) => Promise<boolean>
+  logout: () => void
+  syncMe: () => Promise<boolean>
+  upgrade: (plan: Plan) => void
+  addHistory: (item: Omit<HistoryItem, 'id' | 'createdAt'>) => void
+  spend: (key: keyof Usage, amount?: number) => boolean
+  grant: (key: keyof Usage, amount: number) => void
+  toast: (message: string, kind?: Toast['kind']) => void
+  dismiss: (id: number) => void
+  setPrefs: (p: Partial<Prefs>) => void
+  setBrand: (p: Partial<AppConfig['brand']>) => void
+  setLimits: (p: Partial<AppConfig['limits']>) => void
+  setPrice: (plan: Plan, p: { monthly?: number; annual?: number }) => void
+  setFlag: (id: ToolId, state: ToolState) => void
+  setBanner: (p: Partial<AppConfig['banner']>) => void
+  resetOwner: () => void
+  reset: () => void
+}
+
+const defaultPrefs: Prefs = { textScale: 'default', highContrast: false, reduceMotion: false, theme: 'light' }
+const KEY = 'makerlab-state-v1'
+
+const Ctx = createContext<State | null>(null)
+
+type Persisted = { user: User | null; usage: Usage; history: HistoryItem[]; prefs?: Prefs; config?: Partial<AppConfig> }
+
+/** A fresh Free account, sized by whatever the owner set in the console. */
+function usageFor(limits: AppConfig['limits']): Usage {
+  return {
+    videosLeft: limits.videos,
+    coachCredits: limits.coachCredits,
+    images: 0,
+    trendSearches: limits.trendSearches,
+    websiteBuilds: limits.websiteBuilds,
+    minutes: 0,
+  }
+}
+
+function load(): Persisted & { config: AppConfig } {
+  try {
+    const raw = localStorage.getItem(KEY)
+    if (raw) {
+      const saved = JSON.parse(raw) as Persisted
+      return { ...saved, config: mergeConfig(saved.config) }
+    }
+  } catch {
+    /* ignore corrupt state */
+  }
+  return {
+    user: { name: 'Victor', email: 'victor@example.com', plan: 'free' },
+    usage: usageFor(defaultConfig.limits),
+    history: seedHistory,
+    config: defaultConfig,
+  }
+}
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const boot = useMemo(() => load(), [])
+  const [user, setUser] = useState<User | null>(boot.user)
+  const [usage, setUsage] = useState<Usage>(boot.usage)
+  const [history, setHistory] = useState<HistoryItem[]>(boot.history)
+  const [prefs, setPrefsState] = useState<Prefs>(() => ({
+    ...defaultPrefs,
+    ...boot.prefs,
+    // First run (no saved choice): follow the OS colour scheme.
+    theme: boot.prefs?.theme ?? (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
+  }))
+  const [config, setConfig] = useState<AppConfig>(boot.config)
+  const [toasts, setToasts] = useState<Toast[]>([])
+
+  useEffect(() => {
+    localStorage.setItem(KEY, JSON.stringify({ user, usage, history, prefs, config }))
+  }, [user, usage, history, prefs, config])
+
+  useEffect(() => {
+    const root = document.documentElement
+    root.dataset.contrast = prefs.highContrast ? 'high' : 'normal'
+    root.dataset.motion = prefs.reduceMotion ? 'reduced' : 'full'
+    root.dataset.scale = prefs.textScale
+    root.dataset.theme = prefs.theme
+  }, [prefs])
+
+  // Brand colour is a token, so every button, ring and chart follows it.
+  // In dark theme the soft fill becomes a deep tint and brand-dark text
+  // becomes a light tint, keeping AA contrast on dark surfaces.
+  useEffect(() => {
+    const root = document.documentElement
+    const accent = parseHex(config.brand.accent) ? config.brand.accent : defaultConfig.brand.accent
+    root.style.setProperty('--color-brand', accent)
+    if (prefs.theme === 'dark') {
+      const rgb = parseHex(accent) ?? [109, 74, 245]
+      const soft = toHex(rgb.map(c => Math.round(c * 0.32 + 16 * 0.68)) as [number, number, number])
+      const softText = toHex(rgb.map(c => Math.round(c * 0.4 + 255 * 0.6)) as [number, number, number])
+      root.style.setProperty('--color-brand-dark', softText)
+      root.style.setProperty('--color-brand-soft', soft)
+    } else {
+      root.style.setProperty('--color-brand-dark', shade(accent))
+      root.style.setProperty('--color-brand-soft', tint(accent))
+    }
+    document.title = `${config.brand.name} — ${config.brand.tagline}`
+  }, [config.brand.accent, config.brand.name, config.brand.tagline, prefs.theme])
+
+  const toast = useCallback((message: string, kind: Toast['kind'] = 'info') => {
+    const id = Date.now() + Math.random()
+    setToasts(t => [...t, { id, message, kind }])
+    window.setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), 4200)
+  }, [])
+
+  const spend = useCallback((key: keyof Usage, amount = 1) => {
+    let ok = true
+    setUsage(u => {
+      const next = u[key] - amount
+      if (next < 0) { ok = false; return u }
+      return { ...u, [key]: next }
+    })
+    if (!ok) toast('You are out of credits for this on your plan.', 'warn')
+    return ok
+  }, [toast])
+
+  const value = useMemo<State>(() => ({
+    user,
+    usage,
+    history,
+    toasts,
+    prefs,
+    config,
+    async login(name, email, password) {
+      const n = name || 'Victor'
+      const em = email || 'victor@example.com'
+      const applyServer = (su: ServerUser) => {
+        setUser({ name: su.name, email: su.email, plan: (su.plan as Plan) || 'free' })
+        setUsage(su.usage)
+      }
+      if (password) {
+        try {
+          const r = await apiLogin(em, password)
+          setToken(r.token)
+          applyServer(r.user)
+          return true
+        } catch (e) {
+          if (e instanceof ApiError) {
+            // Server answered: unknown account or wrong password. Try
+            // registering once (first-run demo), otherwise stay signed out.
+            try {
+              const r = await apiRegister(n, em, password)
+              setToken(r.token)
+              applyServer(r.user)
+              return true
+            } catch {
+              toast('Could not sign in. Check your password — if this email is registered, the password must match.', 'warn')
+              return false
+            }
+          }
+          // Network error: server not running -> local demo mode below.
+        }
+      }
+      setUser({ name: n, email: em, plan: 'free' })
+      setUsage(usageFor(config.limits))
+      return true
+    },
+    logout() {
+      void apiLogout()
+      setUser(null)
+    },
+    async syncMe() {
+      try {
+        const { user: su } = await apiMe()
+        setUser({ name: su.name, email: su.email, plan: (su.plan as Plan) || 'free' })
+        setUsage(su.usage)
+        return true
+      } catch {
+        return false
+      }
+    },
+    upgrade(plan) {
+      setUser(u => (u ? { ...u, plan } : u))
+      if (plan !== 'free') {
+        setUsage(u => ({
+          ...u,
+          videosLeft: Math.max(u.videosLeft, 40),
+          coachCredits: Math.max(u.coachCredits, 500),
+          images: Math.max(u.images, 50),
+        }))
+      }
+      // When signed in against the API, the server record is authoritative.
+      void apiSetPlan(plan).then(({ user: su }) => {
+        setUsage(su.usage)
+      }).catch(() => { /* local-only mode or signed out: local state stands */ })
+    },
+    addHistory(item) {
+      setHistory(h => [{ ...item, id: Math.random().toString(36).slice(2, 9), createdAt: Date.now() }, ...h])
+    },
+    spend,
+    grant(key, amount) {
+      setUsage(u => ({ ...u, [key]: u[key] + amount }))
+    },
+    toast,
+    dismiss(id) {
+      setToasts(t => t.filter(x => x.id !== id))
+    },
+    setPrefs(p) {
+      setPrefsState(prev => ({ ...prev, ...p }))
+    },
+    setBrand(p) {
+      setConfig(c => ({ ...c, brand: { ...c.brand, ...p } }))
+    },
+    setLimits(p) {
+      const limits = { ...config.limits, ...p }
+      setConfig(c => ({ ...c, limits: { ...c.limits, ...p } }))
+      // Never leave someone holding more than their plan allows.
+      setUsage(u => ({
+        ...u,
+        videosLeft: Math.min(u.videosLeft, limits.videos),
+        coachCredits: Math.min(u.coachCredits, limits.coachCredits),
+        trendSearches: Math.min(u.trendSearches, limits.trendSearches),
+        websiteBuilds: Math.min(u.websiteBuilds, limits.websiteBuilds),
+      }))
+    },
+    setPrice(plan, p) {
+      setConfig(c => ({ ...c, prices: { ...c.prices, [plan]: { ...c.prices[plan], ...p } } }))
+    },
+    setFlag(id, state) {
+      setConfig(c => ({ ...c, flags: { ...c.flags, [id]: state } }))
+    },
+    setBanner(p) {
+      setConfig(c => ({ ...c, banner: { ...c.banner, ...p } }))
+    },
+    resetOwner() {
+      setConfig(defaultConfig)
+      setUsage(u => ({
+        ...u,
+        videosLeft: Math.min(u.videosLeft, defaultConfig.limits.videos),
+        coachCredits: Math.min(u.coachCredits, defaultConfig.limits.coachCredits),
+        trendSearches: Math.min(u.trendSearches, defaultConfig.limits.trendSearches),
+        websiteBuilds: Math.min(u.websiteBuilds, defaultConfig.limits.websiteBuilds),
+      }))
+    },
+    reset() {
+      localStorage.removeItem(KEY)
+      setUser({ name: 'Victor', email: 'victor@example.com', plan: 'free' })
+      setUsage(usageFor(config.limits))
+      setHistory(seedHistory)
+      setPrefsState({ ...defaultPrefs, theme: prefs.theme })
+    },
+  }), [user, usage, history, toasts, prefs, config, spend, toast])
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function useApp() {
+  const ctx = useContext(Ctx)
+  if (!ctx) throw new Error('useApp must be used inside AppProvider')
+  return ctx
+}

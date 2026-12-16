@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <!-- 2026-11-10 (Sam): Google Ads clicks on the old /ai-video-generator page go to the
+       new /make-free-video page instead, before anything loads or is tracked, keeping every
+       ad parameter (gclid, utm_*) and adding dm_from=aivg so the two ad groups can still be
+       told apart. Visitors without ad parameters (search, links) still see the old page. -->
+  <script>
+    (function () {
+      try {
+        if (window.location.pathname.replace(/\/$/, '') !== '/ai-video-generator') return;
+        var p = new URLSearchParams(window.location.search);
+        if (!(p.get('gclid') || p.get('gbraid') || p.get('wbraid') || p.get('gad_source') || p.get('utm_campaign') === 'search_aivg')) return;
+        p.set('dm_from', 'aivg');
+        window.location.replace('/make-free-video?' + p.toString() + window.location.hash);
+      } catch (e) { /* no-op */ }
+    })();
+  </script>
+  <meta charset="UTF-8" />
+  <meta name="google-site-verification" content="Zl_QQ11HjpZNZRX5Zg1fZoAVTGwjAXX-oUYNdTLKE54" />
+  <meta data-react-helmet="true" name="description" content="Create faceless AI videos and digital products. Produce faceless YouTube videos with AI voiceovers and scenes, and generate ebooks, planners, images and websites." />
+  <meta data-react-helmet="true" name="keywords"
+    content="faceless video maker, faceless YouTube videos, AI video generator, faceless AI videos, digital product maker, AI digital products, create digital products, ebook maker, AI spreadsheet, digital product creator, online business tools" />
+  <meta data-react-helmet="true" property="og:title" content="Digital Maker AI - Create Faceless AI Videos &amp; Digital Products" />
+  <meta data-react-helmet="true" property="og:description" content="Create faceless AI videos and digital products. Produce faceless YouTube videos with AI voiceovers and scenes, and generate ebooks, planners, images and websites." />
+  <meta data-react-helmet="true" property="og:type" content="website" />
+  <meta data-react-helmet="true" property="og:url" content="https://digitalmaker.ai/" />
+  <meta data-react-helmet="true" property="og:image"
+    content="https://auth.digitalmaker.ai/storage/v1/object/public/digital-maker-outputs/favicon-256.png" />
+  <meta data-react-helmet="true" name="twitter:card" content="summary_large_image" />
+  <meta data-react-helmet="true" name="twitter:title" content="Digital Maker AI - Create Faceless AI Videos &amp; Digital Products" />
+  <meta data-react-helmet="true" name="twitter:description" content="Create faceless AI videos and digital products. Produce faceless YouTube videos with AI voiceovers and scenes, and generate ebooks, planners, images and websites." />
+  <!-- Primary tab favicon embedded inline so it can never be corrupted by asset pipelines -->
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32"
+    href="data:image/png;base64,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">
+  <link rel="icon" type="image/png" sizes="16x16"
+    href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAADFklEQVR4nF3Sy2tcdQDF8e9v5r7nzkNNpq01TVKbmLZRMZISUCm4kIKiuKiKSha20lUFN9a6sBSUFhHEF4oipUhcpAuLCmqEQEWjFiOWqrVSGiNxtJlMMs977+93Z+7PxRBoPX/AB87hCN0NUirmfjhHu9PBdRws08A001iWhWkaWKaJimOGt/UjhGA9RpIkpFIplkrLXLr8N1+dmSfjOWRcB8+z8TMejmPh2Ba37tzKX0tXuHf3OCkhEEJgrEtKKVZWa8ye+ZGM59BJEpIkIYwUuayHkU7z+vFncWyTue9+5p67xtBak1oHZKSoNwI8zyab9chlPfo2b+Dxvffh2BZ9NxVZWCzxyhtTtMKIs/O/AILUeh+pYqq1BjrRJJ2EK8urSCkZu22IeiOgVmuSy3rcPXE7ruuyVq2zXK5gCCFIkoRIKhrNEBXHJFrz5KN72LjhBkr/VNgxMsDvFxd56dWTZH2X3y7+yf7JB7Atq7uBUjFKKcorVXp7CkyfeJmB/k204w6GmebFQ0/x0akZDh99h9K/Kwzd3IdppPE8pwu02x0qaw0G+zdx9PA+PpuZ49z5P7h0eQnDMNg+3M+R5/cx+dge3j1xmo3F67EtE9M0uyNKFdNsBvi+i59xmZr+kofu300UKXp7CoyPbefhJw5x8MBeJnaNYpomrucgBF0gCEIMw2D641k+/eIbTk8d5/OZOXzfo9kMOPvTBQ4eeIRfLyxQLq9R7C1gW2b3SABSKhrNgHQ6xfsnP2Fgy4188NYL1BsBUipc1+bb78+z/5ljCCEo9hSwrgYiqag3WgjA8xyeO/I2QRBy5x0jxHGHN987xezX8zi2RSHv4/serutcC1RrTVbX6iRaA5pjr33ILUNbaAURC4sl8rkMSrXJ53xc28J17GsrbBvczNOTD9IKI2r1FmvVOuWVKlGkyPoekVRUKjVGd2zFdW0c+ypgfGwnhXyWiV2jKBUTRQopFZFUhJGk1YpoBRGV1SrF3uvQWmM7FlprhNZa878kSYKK20jZhcJQEkmJUjFBGDEyPEg+56O15j/VqWvo8lbqoAAAAABJRU5ErkJggg==">
+  <!-- Real-URL fallback (Google Search reads this); apple-touch for iOS home screen -->
+  <link rel="icon" href="https://auth.digitalmaker.ai/storage/v1/object/public/digital-maker-outputs/favicon-256.png">
+  <link rel="apple-touch-icon"
+    href="https://auth.digitalmaker.ai/storage/v1/object/public/digital-maker-outputs/favicon-256.png">
+  <!-- Tags marked data-react-helmet are the home page defaults. Each page's
+       <Helmet> replaces them in the browser, so a page never carries the home
+       page's description alongside its own. Crawlers that don't run JS (social
+       previews) still read these. -->
+  <meta name="generator" content="Digital Maker AI" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Digital Maker AI - Create Faceless AI Videos &amp; Digital Products</title>
+  <!-- Organization structured data: tells Google which social profiles are ours (sameAs) -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://digitalmaker.ai/#organization",
+        "name": "Digital Maker AI",
+        "url": "https://digitalmaker.ai",
+        "logo": "https://auth.digitalmaker.ai/storage/v1/object/public/digital-maker-outputs/favicon-256.png",
+        "description": "Create faceless AI videos and digital products, all in one platform.",
+        "sameAs": [
+          "https://www.instagram.com/digitalmakerai/",
+          "https://www.youtube.com/@DigitalMaker-AI",
+          "https://www.facebook.com/p/Digital-Maker-AI-61589220783723/"
+        ]
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://digitalmaker.ai/#app",
+        "name": "Digital Maker AI",
+        "url": "https://digitalmaker.ai",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "Web",
+        "description": "AI faceless video maker and YouTube automation tool: turns a topic into a finished faceless YouTube video or Short with AI script, scene images, voiceover, captions and motion, and with Autopilot plans, makes and posts videos to your YouTube channel on a schedule. Also makes eBooks, spreadsheets, planners, images and websites.",
+        "featureList": ["Faceless YouTube video maker", "YouTube automation (Autopilot): videos planned, made and posted on a schedule", "AI avatar videos", "Whiteboard animation", "Animated podcasts", "YouTube Shorts", "Auto-posting to YouTube, TikTok, Instagram and Facebook"],
+        "publisher": { "@id": "https://digitalmaker.ai/#organization" },
+        "offers": [
+          { "@type": "Offer", "name": "Free", "price": "0", "priceCurrency": "USD", "url": "https://digitalmaker.ai/pricing" },
+          { "@type": "Offer", "name": "Pro", "price": "29", "priceCurrency": "USD", "url": "https://digitalmaker.ai/pricing" },
+          { "@type": "Offer", "name": "Premium", "price": "59", "priceCurrency": "USD", "url": "https://digitalmaker.ai/pricing" },
+          { "@type": "Offer", "name": "Ultimate", "price": "99", "priceCurrency": "USD", "url": "https://digitalmaker.ai/pricing" }
+        ]
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://digitalmaker.ai/#website",
+        "name": "Digital Maker AI",
+        "url": "https://digitalmaker.ai",
+        "publisher": { "@id": "https://digitalmaker.ai/#organization" }
+      }
+    ]
+  }
+  </script>
+  <!-- Tolt affiliate tracking -->
+  <script async src="https://files.tlt-cdn.com/tlt.js" data-tolt="pk_rs75ASjsYcrRHbSFjYjsJk5S"></script>
+  <!-- Google Ads tag -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=AW-18347101597"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'AW-18347101597');
+  </script>
+  <!-- First-touch attribution capture. Runs synchronously before React mounts
+       and before any OAuth redirect, so ad clicks are never lost. Only writes
+       on a first touch that actually carries tracking params; never overwrites. -->
+  <script>
+    (function () {
+      try {
+        var p = new URLSearchParams(window.location.search);
+        var keys = ['utm_source','utm_medium','utm_campaign','utm_content','utm_term','utm_placement','gclid','gbraid','wbraid','gad_source'];
+        var data = {};
+        var hasAny = false;
+        keys.forEach(function (k) {
+          var v = p.get(k);
+          if (v) { data[k] = v; hasAny = true; }
+        });
+        if (hasAny && !localStorage.getItem('dm_attribution')) {
+          data.landing_url = window.location.href;
+          data.captured_at = new Date().toISOString();
+          localStorage.setItem('dm_attribution', JSON.stringify(data));
+        }
+      } catch (e) { /* no-op */ }
+    })();
+  </script>
+  <script type="module" crossorigin src="/assets/index-DnMa3jrZ.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-kbzT2VhK.css">
+  <script type="module">
+window.onerror = (message, source, lineno, colno, errorObj) => {
+	const errorDetails = errorObj ? JSON.stringify({
+		name: errorObj.name,
+		message: errorObj.message,
+		stack: errorObj.stack,
+		source,
+		lineno,
+		colno,
+	}) : null;
+
+	window.parent.postMessage({
+		type: 'horizons-runtime-error',
+		message,
+		error: errorDetails
+	}, '*');
+};
+</script>
+  <script type="module">
+const observer = new MutationObserver((mutations) => {
+	for (const mutation of mutations) {
+		for (const addedNode of mutation.addedNodes) {
+			if (
+				addedNode.nodeType === Node.ELEMENT_NODE &&
+				(
+					addedNode.tagName?.toLowerCase() === 'vite-error-overlay' ||
+					addedNode.classList?.contains('backdrop')
+				)
+			) {
+				handleViteOverlay(addedNode);
+			}
+		}
+	}
+});
+
+observer.observe(document.documentElement, {
+	childList: true,
+	subtree: true
+});
+
+function handleViteOverlay(node) {
+	if (!node.shadowRoot) {
+		return;
+	}
+
+	const backdrop = node.shadowRoot.querySelector('.backdrop');
+
+	if (backdrop) {
+		const overlayHtml = backdrop.outerHTML;
+		const parser = new DOMParser();
+		const doc = parser.parseFromString(overlayHtml, 'text/html');
+		const messageBodyElement = doc.querySelector('.message-body');
+		const fileElement = doc.querySelector('.file');
+		const messageText = messageBodyElement ? messageBodyElement.textContent.trim() : '';
+		const fileText = fileElement ? fileElement.textContent.trim() : '';
+		const error = messageText + (fileText ? ' File:' + fileText : '');
+
+		window.parent.postMessage({
+			type: 'horizons-vite-error',
+			error,
+		}, '*');
+	}
+}
+</script>
+  <script type="module">
+const originalConsoleError = console.error;
+const MATCH_LINE_COL_REGEX = /:(\d+):(\d+)\)?\s*$/; // regex to match the :lineNum:colNum
+const MATCH_AT_REGEX = /^\s*at\s+(?:async\s+)?(?:.*?\s+)?\(?/; // regex to remove the 'at' keyword and any 'async' or function name
+const MATCH_PATH_REGEX = /^\//; // regex to remove the leading slash
+
+function parseStackFrameLine(line) {
+	const lineColMatch = line.match(MATCH_LINE_COL_REGEX);
+	if (!lineColMatch) return null;
+	const [, lineNum, colNum] = lineColMatch;
+	const suffix = `:${lineNum}:${colNum}`;
+	const idx = line.lastIndexOf(suffix);
+	if (idx === -1) return null;
+	const before = line.substring(0, idx);
+	const path = before.replace(MATCH_AT_REGEX, '').trim();
+	
+	if (!path) return null;
+
+	try {
+		const pathname = new URL(path).pathname;
+		const filePath = pathname.replace(MATCH_PATH_REGEX, '') || pathname;
+		return `${filePath}:${lineNum}:${colNum}`;
+	} catch (e) {
+		const filePath = path.replace(MATCH_PATH_REGEX, '') || path;
+		return `${filePath}:${lineNum}:${colNum}`;
+	}
+}
+
+function getFilePathFromStack(stack, skipFrames = 0) {
+	if (!stack || typeof stack !== 'string') return null;
+	const lines = stack.split('\n').slice(1);
+
+	const frames = lines.map(line => parseStackFrameLine(line.replace(/\r$/, ''))).filter(Boolean);
+
+	return frames[skipFrames] ?? null;
+}
+
+function formatConsoleMessage(args, skipStackFrames = 1) {
+	let messageString = '';
+	let filePath = null;
+
+	for (let i = 0; i < args.length; i++) {
+		const arg = args[i];
+		if (arg instanceof Error) {
+			filePath = getFilePathFromStack(arg.stack, 0);
+			messageString = `${arg.name}: ${arg.message}`;
+			if (filePath) {
+				messageString = `${messageString} at ${filePath}`;
+			}
+			break;
+		}
+	}
+
+	if (!messageString) {
+		// Never let logging throw: React elements, DOM nodes and many error objects
+		// are circular, and JSON.stringify on them threw inside console.error,
+		// crashing the page to a black screen for customers (2026-10-05).
+		messageString = args.map(arg => {
+			if (arg === null || typeof arg !== 'object') return String(arg);
+			try { return JSON.stringify(arg); } catch (e) { return Object.prototype.toString.call(arg); }
+		}).join(' ');
+		const stack = new Error().stack;
+		filePath = getFilePathFromStack(stack, skipStackFrames);
+		if (filePath) {
+			messageString = `${messageString} at ${filePath}`;
+		}
+	}
+
+	return messageString;
+}
+
+// Only report to an embedding editor (the old Horizons builder iframe). On the
+// live site there is no parent window, and these wrappers must never throw.
+const IS_EMBEDDED = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+
+console.error = function(...args) {
+	originalConsoleError.apply(console, args);
+	if (!IS_EMBEDDED) return;
+	try {
+		window.parent.postMessage({
+			type: 'horizons-console-error',
+			error: formatConsoleMessage(args, 1)
+		}, '*');
+	} catch (e) { /* logging must never break the page */ }
+};
+
+const originalConsoleWarn = console.warn;
+
+console.warn = function(...args) {
+	originalConsoleWarn.apply(console, args);
+	if (!IS_EMBEDDED) return;
+	try {
+		window.parent.postMessage({
+			type: 'horizons-console-warn',
+			warning: formatConsoleMessage(args, 1)
+		}, '*');
+	} catch (e) { /* logging must never break the page */ }
+};
+</script>
+  <script type="module">
+// Prevents authentication failures (PB returns 400) from crashing the app — use console.info, not console.error/PM2.
+// [urlPattern, bodyPattern] tuples; align with sandboxErrorUtils ERROR_BLACKLIST.
+const BENIGN_FETCH_ERRORS = [
+	[/hcgi\/platform\/api\/collections\/.*auth-with-password.*/i, /Failed to authenticate/i],
+	[/hcgi\/api\//i, /Insufficient credits/i],
+	// A user-supplied integration secret (Stripe/PayPal/Twilio/...) is not set yet — an expected setup state, not a bug to fix.
+	[/hcgi\/api\//i, /INTEGRATION_NOT_CONFIGURED/i],
+];
+
+function isBenignFetchError(url, body) {
+	return BENIGN_FETCH_ERRORS.some(([urlPattern, bodyPattern]) =>
+		urlPattern.test(url) && (!bodyPattern || bodyPattern.test(body)));
+}
+
+const PLATFORM_URL_PATTERN = /hcgi\/platform\//i;
+const VALIDATION_CODE_TEXT_PATTERN = /validation_/;
+
+function hasValidationCode(value) {
+	if (value == null) {
+		return false;
+	}
+	if (typeof value === 'string') {
+		return value.startsWith('validation_');
+	}
+	if (Array.isArray(value)) {
+		return value.some(hasValidationCode);
+	}
+	if (typeof value === 'object') {
+		return Object.values(value).some(hasValidationCode);
+	}
+	return false;
+}
+
+function isValidationFetchWarning(url, body) {
+	if (!PLATFORM_URL_PATTERN.test(url)) {
+		return false;
+	}
+	try {
+		return hasValidationCode(JSON.parse(body));
+	} catch {
+		return VALIDATION_CODE_TEXT_PATTERN.test(body);
+	}
+}
+
+const originalFetch = window.fetch;
+
+window.fetch = function(...args) {
+	const url = args[0] instanceof Request ? args[0].url : args[0];
+
+	// Skip WebSocket URLs
+	if (url.startsWith('ws:') || url.startsWith('wss:')) {
+		return originalFetch.apply(this, args);
+	}
+
+	return originalFetch.apply(this, args)
+		.then(async response => {
+			const contentType = response.headers.get('Content-Type') || '';
+
+			// Exclude HTML document responses
+			const isDocumentResponse =
+				contentType.includes('text/html') ||
+				contentType.includes('application/xhtml+xml');
+
+			// 2026-11-12 (Ivan): tracking pings (Google Ads) use no-cors fetches, whose opaque response has
+			// status 0 and no URL; they were logged as a red "Fetch error from :" that looked like a broken tool.
+			if (!response.ok && !isDocumentResponse && response.type !== 'opaque' && response.status !== 0) {
+					const responseClone = response.clone();
+					const errorFromRes = await responseClone.text();
+					const requestUrl = response.url;
+					const errorMessage = `Fetch error from ${requestUrl}: ${errorFromRes}`;
+
+					if (isBenignFetchError(requestUrl, errorFromRes)) {
+						console.info(errorMessage);
+					} else if (isValidationFetchWarning(requestUrl, errorFromRes)) {
+						console.warn(errorMessage);
+					} else {
+						console.error(errorMessage);
+					}
+			}
+
+			return response;
+		})
+		.catch(error => {
+			if (!url.match(/.html?$/i)) {
+				// Cancelled in-flight fetch (e.g. preview reload) — not a server failure.
+				if (error?.name === 'AbortError') {
+					console.info(error);
+				} else {
+					console.error(error);
+				}
+			}
+
+			throw error;
+		});
+};
+</script>
+  <script type="module">
+if (window.navigation && window.self !== window.top) {
+	window.navigation.addEventListener('navigate', (event) => {
+		const url = event.destination.url;
+
+		try {
+			const destinationUrl = new URL(url);
+			const destinationOrigin = destinationUrl.origin;
+			const currentOrigin = window.location.origin;
+
+			if (destinationOrigin === currentOrigin) {
+				return;
+			}
+		} catch (error) {
+			return;
+		}
+
+		window.parent.postMessage({
+			type: 'horizons-navigation-error',
+			url,
+		}, '*');
+	});
+}
+</script>
+  <meta name="dm-build" content="d9d7d0cd4a646fcb2f16acbdb4d1fbc796caceda" />
+  <link data-react-helmet="true" rel="canonical" href="https://digitalmaker.ai/" />
+  <script data-react-helmet="true" type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What can I create with Digital Maker AI?","acceptedAnswer":{"@type":"Answer","text":"Two things, side by side. Digital products such as eBooks, planners, spreadsheets, workbooks and images that are ready to sell, plus faceless videos for YouTube and short-form platforms with AI voiceovers, generated scenes and recurring characters. You can also build landing pages to sell what you create and research your competitors, all from the same account."}},{"@type":"Question","name":"How does the faceless video maker work?","acceptedAnswer":{"@type":"Answer","text":"You choose a topic and a style, or paste your own script, and the platform writes the script, generates a unique AI image for every scene and adds cinematic motion effects, adds an AI voiceover from over 100 natural voices, and renders a finished video ready for YouTube. Make long-form videos or vertical Shorts, in Multi Scene, Single Scene or Whiteboard format. You can edit individual scenes, regenerate images, or revoice a video without starting again."}},{"@type":"Question","name":"Are the videos animated, or are they image-based?","acceptedAnswer":{"@type":"Answer","text":"Image-based, with motion. Every scene is an AI-generated image with cinematic movement (pan, zoom, film grain) under the narration, which is the format most faceless channels use. On top of that, Premium includes 5 real AI-animated scenes a month and Ultimate 10, which turn a scene's still image into true movement, photo or cartoon. The best scenes are picked for you on the results screen, you can animate any video you have already made, and any paid plan can buy packs from $9 for 5 scenes. Premium and Ultimate can also add a talking AI avatar, and make Generative AI Shorts built from real motion clips. Long videos where every second is AI-generated motion are not what the Video Maker makes."}},{"@type":"Question","name":"Can I have an AI avatar on screen?","acceptedAnswer":{"@type":"Answer","text":"Yes, on Premium and Ultimate. AI avatars are talking hosts that speak your script, full screen, side by side with your scenes, or in a corner circle. You describe your AI avatar, check the picture, and use them in any landscape Multi Scene video. They run on avatar time, which is separate from your video minutes: Premium starts with 2 minutes and Ultimate with 5, Ultimate also includes 3 minutes every month, and Avatar Packs add more from $15. Generating and changing an AI avatar's picture is free, up to 15 pictures in any 24 hours on Premium and 50 on Ultimate. This is separate from your monthly Image Maker images."}},{"@type":"Question","name":"Can I design my own AI voice?","acceptedAnswer":{"@type":"Answer","text":"Yes, on Premium and Ultimate. In Account Settings > Voice, describe the voice you want (age, accent, tone, mood), listen to three samples and save the one you like. It then narrates your English Multi Scene videos, and an AI avatar in that video speaks with it too. Premium keeps 1 designed voice and Ultimate keeps 3. Narration in a designed voice is paid with Voice Packs, separate from your video minutes: 30 minutes for $15, 60 for $25 or 120 for $45, one minute per minute of video, and pack minutes do not expire while you are subscribed. No ElevenLabs account is needed. If you already have one, you can still connect it and use your own cloned voices on your own ElevenLabs credits."}},{"@type":"Question","name":"Can I automate my channel?","acceptedAnswer":{"@type":"Answer","text":"Yes. Autopilot (Premium and Ultimate) runs your YouTube channel for you: pick topics or let it find them, choose the days and times, and it makes each video with its title, description and thumbnail and posts it to YouTube on schedule. We email you before each one goes out so you can check it. Ultimate includes 5 Autopilot videos a month and Premium 2, with more from Autopilot minutes. See digitalmaker.ai/youtube-automation. You can also post any finished video to YouTube, TikTok, Instagram and Facebook now or on a schedule, or make videos from Claude, ChatGPT or Gemini."}},{"@type":"Question","name":"Do I need any experience to use it?","acceptedAnswer":{"@type":"Answer","text":"No. There is no editing software to learn and no blank screen to stare at. Each tool guides you through a few simple questions and hands you a finished asset at the end, whether that is a complete eBook or a rendered video."}},{"@type":"Question","name":"Is there a free plan available?","acceptedAnswer":{"@type":"Answer","text":"Yes. When you sign up you get a free tier with monthly usage limits so you can try the core tools before deciding to upgrade. No credit card is required to get started."}},{"@type":"Question","name":"Can I sell what I create?","acceptedAnswer":{"@type":"Answer","text":"Yes. Everything you generate is yours to use commercially. Sell your eBooks, planners and spreadsheets on your own store or a marketplace, and monetise your faceless videos on YouTube or use them to market your products."}},{"@type":"Question","name":"How do I get started?","acceptedAnswer":{"@type":"Answer","text":"Click 'Get Started' to create a free account. Once you are in, pick a tool from the dashboard and start creating right away."}}]}</script>
+  <script>document.documentElement.classList.add('dm-js')</script>
+  <style>html.dm-js .dm-snap>*{visibility:hidden}</style>
+</head>
+
+<body>
+  <div id="root"><main class="dm-snap" style="min-height:100vh;background:#020617;color:#cbd5e1;font-family:system-ui,sans-serif;line-height:1.7;padding:48px max(24px,calc((100% - 760px)/2))"><p><a href="/" style="color:#60a5fa">Digital Maker AI</a></p><h1>The Easiest Way to Make AI Faceless Videos</h1>
+<p>YouTube videos and Shorts, AI avatars, animated podcasts and whiteboard videos, made from a single topic in minutes.</p>
+<p>Made with Digital Maker AI</p>
+<h2>See what you can make</h2>
+<p>Every video here was made in Digital Maker AI from a single topic. Script, scenes and voiceover all done for you. No camera, no editing.</p>
+<p>Why the Roman Empire fell</p>
+<h3>Shorts for YouTube, TikTok and Instagram</h3>
+<p>Vertical videos with captions, ready to post. Tap one to watch it with sound.</p>
+<p>How it works</p>
+<h2>From one topic to a finished video</h2>
+<p>A faceless channel is a YouTube, TikTok or Instagram channel where you never appear on camera. Digital Maker AI writes, creates and voices every video, so you can run one without filming or editing.</p>
+<p>Posting to social accounts is on Premium and Ultimate. Claude and ChatGPT work on Pro and above; ChatGPT also needs a paid ChatGPT plan and the desktop app.</p>
+<p>Step 1 of 5 · Pick a topic and a styledigitalmaker.ai</p>
+<p>Faceless Finder</p>
+<h2>Faceless channels are pulling in views right now</h2>
+<p>Faceless Finder tracks real faceless YouTube channels, what they post and how many views they get a month, so you can pick a niche that is already working before you make a single video.</p>
+<p>3,700+</p>
+<p>faceless channels tracked</p>
+<p>1,000+</p>
+<p>get over 1M views a month</p>
+<p>Money &amp; finance</p>
+<p>306 channels</p>
+<p>Typical channel</p>
+<p>82K views a month, typical channel</p>
+<p>History</p>
+<p>291 channels</p>
+<p>Typical channel</p>
+<p>302K views a month, typical channel</p>
+<p>Stories</p>
+<p>627 channels</p>
+<p>Typical channel</p>
+<p>363K views a month, typical channel</p>
+<p>Science &amp; space</p>
+<p>76 channels</p>
+<p>Typical channel</p>
+<p>478K views a month, typical channel</p>
+<p>Estimates from Faceless Finder (December 2026), based on public view counts and typical ad rates for each niche. They show what similar channels earn, not what you will earn.</p>
+<h2>Everything you need to run a faceless channel</h2>
+<p>Find a niche, make the videos and post them, all in one place.</p>
+<h3>Faceless Video Maker</h3>
+<p>Long-form YouTube videos and vertical Shorts from a single topic. The AI writes the script, creates every scene and records the voiceover, with captions and music. Edit any scene before you download.</p>
+<li>Long-form and Shorts</li>
+<li>Captions and music</li>
+<li>Use your own images or clips</li>
+<li>Edit any scene</li>
+<h3>AI Avatars</h3>
+<p>A realistic AI avatar talks to camera for you, cut together with your scenes.</p>
+<h3>Animate your scenes</h3>
+<p>Turn still scenes into real motion: walking characters, flowing rivers, moving crowds.</p>
+<h3>Animated podcasts</h3>
+<p>Two cartoon hosts talk through any topic in their own podcast studio.</p>
+<h3>Styles and characters</h3>
+<p>Cinematic, cartoon, whiteboard, history and more, with a recurring character that looks the same in every scene.</p>
+<p>Free</p>
+<h3>Faceless Finder</h3>
+<p>See 3,400+ faceless channels, what they post and what they are estimated to earn.</p>
+<h3>Post straight to your channels</h3>
+<p>Send finished videos to TikTok, Instagram, YouTube and Facebook, now or on a schedule.</p>
+<h3>Natural voices, or your own</h3>
+<p>Pick from built-in voices, or connect ElevenLabs and narrate with your own cloned voice.</p>
+<h3>Create inside ChatGPT and Claude</h3>
+<p>Connect your account and make videos, characters and thumbnails just by asking.</p>
+<p>Also included: digital products to sell</p>
+<p>Make ebooks, spreadsheets and planners to sell alongside your channel, plus the tools to research and market them.</p>
+<p>Ebooks Spreadsheets Planners Image maker Website builder Trend Finder Competitor research Prompt builder</p>
+<p>New: Autopilot</p>
+<h2>Put your YouTube channel on Autopilot</h2>
+<p>YouTube automation, built in. Set it up once and Autopilot plans, makes and posts your videos on schedule.</p>
+<li>Pick your topics Or let Autopilot find what people search for in your niche.</li>
+<li>Set your schedule The days and times your videos go out.</li>
+<li>It makes every video Script, voice, scenes, captions, title, description and thumbnail.</li>
+<li>It posts to YouTube Check each one first, or let it post by itself.</li>
+<h2>Simple, Transparent Pricing</h2>
+<p>Start for free, upgrade when you&#x27;re ready to scale. No hidden fees. Cancel anytime.</p>
+<p>MonthlyAnnual SAVE UP TO 4 MONTHS</p>
+<h3>Free</h3>
+<p>Research your niche and try every video type, free forever</p>
+<p>$0/month</p>
+<p>6 free videos, one of each type: long form, Short, drag &amp; drop, clip movie, podcast and Single Scene</p>
+<p>Up to 8 minutes long form, Shorts up to 60 seconds: image-based videos with AI scene images and motion effects (watermarked)</p>
+<p>3,400+ channels in the Faceless Finder</p>
+<p>10 Trend Finder searches a month</p>
+<p>20 AI Coach credits a month</p>
+<p>Prompt Maker, Store Finder and product research (limited)</p>
+<p>3 free sites from the AI Website Builder</p>
+<p>Image Maker, the digital product makers and monthly video minutes need Pro or above.</p>
+<h3>Pro</h3>
+<p>Your first faceless channel, plus the full Digital Product Suite</p>
+<p>(was $44) $20.75/month</p>
+<p>SAVE 3 MONTHS</p>
+<p>SAVE $99</p>
+<p>Billed annually at $249</p>
+<p>40 video minutes a month of image-based video: AI scene images with motion effects, script, voiceover and captions</p>
+<p>Videos up to 10 minutes, Shorts up to 60 seconds</p>
+<p>1080p HD quality (HD Packs from $17)</p>
+<p>Multi Scene videos, Shorts, drag &amp; drop videos, your own clips in any scene and 2 clip movies a month</p>
+<p>3D Animated films up to 10 minutes, fully animated (3D Packs from $32)</p>
+<p>50 AI images a month: thumbnails, characters, banners</p>
+<p>250 AI Coach credits a month</p>
+<p>Prompt Maker (30 prompts a week), Faceless Finder and Trend Finder</p>
+<p>API access: Claude MCP, ChatGPT plugin, Gemini or any MCP agent, for images, characters and research</p>
+<p>Full access to the Digital Product Suite: digital product makers (Ebook, Spreadsheet &amp; Planner), Ad Library, Store Finder, Product &amp; Competitor Analyzer, 5 websites a month</p>
+<p>Not included: Animated Podcast, Whiteboard, AI avatars, Generative AI Shorts, other languages, social posting, own voices and team seats</p>
+<p>MOST POPULAR</p>
+<h3>Premium</h3>
+<p>Everything you need to run a faceless YouTube channel</p>
+<p>(was $89) $39.92/month</p>
+<p>SAVE 4 MONTHS</p>
+<p>SAVE $229</p>
+<p>Billed annually at $479</p>
+<p>150 video minutes a month of image-based video: AI scene images with motion effects, script, voiceover and captions</p>
+<p>Videos up to 30 minutes, Shorts up to 60 seconds</p>
+<p>1080p HD with 10 HD minutes included every month</p>
+<p>5 AI-animated scenes with real motion included every month</p>
+<p>AI avatars: a talking host for your videos, 2 minutes of avatar time to start</p>
+<p>Every video type: Multi Scene, Shorts, Generative AI Shorts, Whiteboard, Animated Podcast, Single Scene, French, Spanish, Italian &amp; German, and 3D films up to 30 minutes</p>
+<p>5 clip movies a month, plus your own clips in any scene</p>
+<p>1 designed AI voice, plus your own ElevenLabs voices</p>
+<p>200 AI images and 300 AI Coach credits a month; Expert mode makes videos in the chat</p>
+<p>Post to YouTube, TikTok, Instagram &amp; Facebook from the app</p>
+<p>3 team seats and priority support</p>
+<p>Full API access: Claude MCP, ChatGPT plugin, Gemini or any MCP agent, including making videos</p>
+<p>Everything in Pro: unlimited Prompt Maker*, full access to the Digital Product Suite (digital product makers, Ad Library, Store Finder, Product &amp; Competitor Analyzer), 10 websites a month</p>
+<p>* Subject to fair use policy</p>
+<p>Need more video minutes? Top up from $12 for 20 mins.</p>
+<p>BEST VALUE</p>
+<h3>Ultimate</h3>
+<p>Twice the minutes, 60-minute videos and 4K</p>
+<p>(was $149) $66.58/month</p>
+<p>SAVE 4 MONTHS</p>
+<p>SAVE $389</p>
+<p>Billed annually at $799</p>
+<p>300 video minutes a month of image-based video: AI scene images with motion effects, script, voiceover and captions</p>
+<p>Videos up to 60 minutes, Shorts up to 60 seconds</p>
+<p>1080p HD and 4K with 30 HD minutes included every month</p>
+<p>10 AI-animated scenes with real motion included every month</p>
+<p>AI avatars: a talking host for your videos, 5 minutes to start plus 3 minutes every month</p>
+<p>Every video type, longer: Whiteboard and Animated Podcast up to 60 minutes, 3D films up to 30 minutes with 2 free 3D minutes a month and 10% off 3D Packs</p>
+<p>15 clip movies a month, plus your own clips in any scene</p>
+<p>3 designed AI voices, plus your own ElevenLabs voices</p>
+<p>500 AI images and 600 AI Coach credits a month</p>
+<p>Post to YouTube, TikTok, Instagram &amp; Facebook from the app</p>
+<p>10 team seats and priority support</p>
+<p>Full API access: Claude MCP, ChatGPT plugin, Gemini or any MCP agent, including making videos</p>
+<p>Everything in Premium: unlimited Prompt Maker*, full access to the Digital Product Suite (digital product makers, Ad Library, Store Finder, Product &amp; Competitor Analyzer), 10 websites a month</p>
+<p>* Subject to fair use policy</p>
+<p>Top up anytime — minutes never expire.</p>
+<p>Not sure which plan? Work it out</p>
+<p>Secure Payment 24/7 Support Instant Access</p>
+<h2>Loved by Creators</h2>
+<p>&quot;The faceless video maker writes the script, builds the scenes and does the voiceover. I publish three videos a week now, on my own.&quot;</p>
+<h4>Marcus D.</h4>
+<p>Atlanta, USA</p>
+<p>AI Integrations</p>
+<h2>Use Digital Maker AI inside Claude, ChatGPT, Gemini, Grok, OpenClaw and Hermes</h2>
+<p>Connect your account to the AI you already use and create in conversation. Faceless videos, Shorts, characters, thumbnails, channel research and digital products, all made here on your plan and saved to your library. No copying and pasting between tools.</p>
+<li>Make faceless videos and Shorts just by asking</li>
+<li>Research faceless channels, trends and earnings</li>
+<li>Create characters, thumbnails and channel art</li>
+<li>Make ebooks, planners, spreadsheets and Shopify stores</li>
+<p>Works on Pro and above. Making videos from your AI needs Premium or Ultimate. ChatGPT needs a paid plan and the desktop app. Gemini needs a personal Google account on the Gemini website. Grok needs a paid Grok plan.</p>
+<p>Also works with<a href="/agents/claude-code">Claude Code</a><a href="/agents/claude-cowork">Claude Cowork</a><a href="/agents/codex">Codex</a><a href="/agents/cursor">Cursor</a><a href="/agents">and any MCP agent</a></p>
+<h2>Common Questions</h2>
+<p>Everything you need to know about the platform.</p>
+<h3>What can I create with Digital Maker AI?</h3>
+<p>Two things, side by side. Digital products such as eBooks, planners, spreadsheets, workbooks and images that are ready to sell, plus faceless videos for YouTube and short-form platforms with AI voiceovers, generated scenes and recurring characters. You can also build landing pages to sell what you create and research your competitors, all from the same account.</p>
+<h3>How does the faceless video maker work?</h3>
+<p>You choose a topic and a style, or paste your own script, and the platform writes the script, generates a unique AI image for every scene and adds cinematic motion effects, adds an AI voiceover from over 100 natural voices, and renders a finished video ready for YouTube. Make long-form videos or vertical Shorts, in Multi Scene, Single Scene or Whiteboard format. You can edit individual scenes, regenerate images, or revoice a video without starting again.</p>
+<h3>Are the videos animated, or are they image-based?</h3>
+<p>Image-based, with motion. Every scene is an AI-generated image with cinematic movement (pan, zoom, film grain) under the narration, which is the format most faceless channels use. On top of that, Premium includes 5 real AI-animated scenes a month and Ultimate 10, which turn a scene&#x27;s still image into true movement, photo or cartoon. The best scenes are picked for you on the results screen, you can animate any video you have already made, and any paid plan can buy packs from $9 for 5 scenes. Premium and Ultimate can also add a talking AI avatar, and make Generative AI Shorts built from real motion clips. Long videos where every second is AI-generated motion are not what the Video Maker makes.</p>
+<h3>Can I have an AI avatar on screen?</h3>
+<p>Yes, on Premium and Ultimate. AI avatars are talking hosts that speak your script, full screen, side by side with your scenes, or in a corner circle. You describe your AI avatar, check the picture, and use them in any landscape Multi Scene video. They run on avatar time, which is separate from your video minutes: Premium starts with 2 minutes and Ultimate with 5, Ultimate also includes 3 minutes every month, and Avatar Packs add more from $15. Generating and changing an AI avatar&#x27;s picture is free, up to 15 pictures in any 24 hours on Premium and 50 on Ultimate. This is separate from your monthly Image Maker images.</p>
+<h3>Can I design my own AI voice?</h3>
+<p>Yes, on Premium and Ultimate. In Account Settings &gt; Voice, describe the voice you want (age, accent, tone, mood), listen to three samples and save the one you like. It then narrates your English Multi Scene videos, and an AI avatar in that video speaks with it too. Premium keeps 1 designed voice and Ultimate keeps 3. Narration in a designed voice is paid with Voice Packs, separate from your video minutes: 30 minutes for $15, 60 for $25 or 120 for $45, one minute per minute of video, and pack minutes do not expire while you are subscribed. No ElevenLabs account is needed. If you already have one, you can still connect it and use your own cloned voices on your own ElevenLabs credits.</p>
+<h3>Can I automate my channel?</h3>
+<p>Yes. Autopilot (Premium and Ultimate) runs your YouTube channel for you: pick topics or let it find them, choose the days and times, and it makes each video with its title, description and thumbnail and posts it to YouTube on schedule. We email you before each one goes out so you can check it. Ultimate includes 5 Autopilot videos a month and Premium 2, with more from Autopilot minutes. See digitalmaker.ai/youtube-automation. You can also post any finished video to YouTube, TikTok, Instagram and Facebook now or on a schedule, or make videos from Claude, ChatGPT or Gemini.</p>
+<h3>Do I need any experience to use it?</h3>
+<p>No. There is no editing software to learn and no blank screen to stare at. Each tool guides you through a few simple questions and hands you a finished asset at the end, whether that is a complete eBook or a rendered video.</p>
+<h3>Is there a free plan available?</h3>
+<p>Yes. When you sign up you get a free tier with monthly usage limits so you can try the core tools before deciding to upgrade. No credit card is required to get started.</p>
+<h3>Can I sell what I create?</h3>
+<p>Yes. Everything you generate is yours to use commercially. Sell your eBooks, planners and spreadsheets on your own store or a marketplace, and monetise your faceless videos on YouTube or use them to market your products.</p>
+<h3>How do I get started?</h3>
+<p>Click &#x27;Get Started&#x27; to create a free account. Once you are in, pick a tool from the dashboard and start creating right away.</p><nav aria-label="Digital Maker AI pages"><ul><li><a href="/" style="color:#60a5fa">Home</a></li><li><a href="/faceless" style="color:#60a5fa">Faceless video maker</a></li><li><a href="/youtube-automation" style="color:#60a5fa">YouTube automation (Autopilot)</a></li><li><a href="/ai-coach" style="color:#60a5fa">AI Coach</a></li><li><a href="/faceless-youtube-channel-finder" style="color:#60a5fa">Faceless Finder</a></li><li><a href="/youtube-outlier-finder" style="color:#60a5fa">Outlier Finder</a></li><li><a href="/youtube-trend-finder" style="color:#60a5fa">Trend Finder</a></li><li><a href="/pricing" style="color:#60a5fa">Pricing</a></li><li><a href="/faq" style="color:#60a5fa">FAQ</a></li><li><a href="/blog" style="color:#60a5fa">Blog</a></li><li><a href="/free-course" style="color:#60a5fa">Free course</a></li><li><a href="/claude" style="color:#60a5fa">Use it in Claude</a></li><li><a href="/chatgpt" style="color:#60a5fa">Use it in ChatGPT</a></li><li><a href="/gemini" style="color:#60a5fa">Use it in Gemini</a></li><li><a href="/models" style="color:#60a5fa">AI models</a></li><li><a href="/prompts" style="color:#60a5fa">Prompts</a></li><li><a href="/about" style="color:#60a5fa">About</a></li><li><a href="/contact" style="color:#60a5fa">Contact</a></li></ul></nav></main></div>
+</body>
+
+</html>

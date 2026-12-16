@@ -1,0 +1,359 @@
+# MakerLab AI — Build Playbook
+
+What has been built, how the pipelines connect, how to run and extend every part,
+and — honestly — what is real versus simulated. Companion docs: `README.md`
+(product summary), `app/BACKEND.md` (Phase-1 server notes), `ROADMAP.md` (sequencing
+and deferred work).
+
+---
+
+## 1. The whole pipeline on one page
+
+```
+┌──────────────────────────── BROWSER ────────────────────────────┐
+│  React SPA (Vite, :5199 dev / built dist in production)          │
+│  src/pages/*  routes · src/components/*  Shell + UI kit          │
+│  src/lib/store.tsx  session state, usage cache, toasts, config   │
+│  src/lib/api.ts     token storage + fetch client                 │
+└───────┬─────────────────────────────────────────────▲───────────┘
+        │  fetch('/v1/...')  (same origin in dev)     │  JSON
+        ▼                                             │
+┌─ Vite dev proxy ────────────────────────────────────────────┐
+│  /v1  and  /health  →  http://localhost:8787                 │
+└──────────────────────┬────────────────────────────────────────┘
+                       ▼
+┌──────────────────── API SERVER (Node ≥22, zero deps) ──────────┐
+│  app/server/index.mjs                                          │
+│   auth (scrypt + bearer sessions) · projects · jobs · plans    │
+│   ├─► SQLite  server/data/makerlab.db                         │
+│   │     users · sessions · projects · jobs                    │
+│   │     credit_ledger (append-only) · audit_log               │
+│   └─► in-process tick worker (JOB_TICK_MS, default 700)       │
+│         queued → scripting → voicing → imaging                │
+│                  → assembling → encoding → done | failed      │
+└────────────────────────────────────────────────────────────────┘
+
+Fallback path (no server running): the SPA detects the network failure and
+uses local demo mode — state in localStorage (`makerlab-state-v1`). Same UI,
+same screens, but balances are browser-held and self-attested.
+
+Quality pipeline (runs alongside, gates every change):
+  npm run build     → tsc -b + vite build        (typecheck + bundle)
+  npm run check:a11y→ axe-core + custom rules    (12px floor, AA, 24px targets)
+  npm run test:api  → live API smoke test        (17 checks, needs server up)
+```
+
+Ports: SPA dev `5199` (whatever Vite prints), API `8787`. The SPA never calls
+`:8787` directly in dev — Vite proxies, so cookies/CORS/base-URL all stay trivial.
+In production set `VITE_API_URL` to the API origin instead.
+
+---
+
+## 2. Repo map — what each file owns
+
+```
+app/
+  src/
+    App.tsx                 route table (20 routes incl. /admin, /styleguide)
+    main.tsx                providers + ErrorBoundary mount
+    index.css               design tokens, focus rings, scale/contrast/motion hooks
+    lib/
+      store.tsx             app state: user, usage, history, prefs, owner config,
+                            toasts. API-first login; local demo fallback
+      api.ts                fetch client, makerlab-token storage, ApiError vs
+                            network-error distinction (drives fallback logic)
+      config.ts             owner config shape + defaults (app/src/lib/config.ts)
+      data.ts               plan catalog, formats, voices, seeded research data
+      mock.ts               deterministic client-side generators (scripts, outlines)
+    components/
+      Shell.tsx             sidebar/header, plan-aware nav, banner, preview strip,
+                            skip link, toasts
+      ui.tsx                Button/Card/Badge/Field/Input/Tabs/Modal/Progress kit
+      Upgrade.tsx           upgrade dialog + LockedFeature gate card
+      FeatureGate.tsx       route-level Live/Preview/Off enforcement
+      ErrorBoundary.tsx     last-resort error screen with reload/reset
+    pages/
+      Login.tsx             name/email/password → API register-on-first-login
+      Dashboard.tsx         hero + tool tiles + recent creations
+      VideoWizard.tsx       9-step wizard; step 8 render goes to the API when
+                            a session token exists, else local mock render
+      ImageMaker.tsx        prompt → grid (Pro-gated on Free)
+      ProductMaker.tsx      ebook/planner/... outline editor (Pro)
+      WebsiteMaker.tsx      Shopify theme builder w/ live preview
+      FacelessFinder.tsx    channel research (seeded data)
+      TrendFinder.tsx       Recharts interest chart + verdict
+      StoreFinder.tsx       store table w/ modelled revenue
+      ProductResearch.tsx   product/competitor analyzer
+      AdLibrary.tsx         ad cards (default flag: Preview)
+      PromptMaker.tsx       per-tool prompt builders
+      Coach.tsx             chat w/ credit spend, canned domain answers
+      Autopilot.tsx         Premium-gated queue/schedule/connections UI
+      Pricing.tsx           outcome-led upgrade page (prices from owner config)
+      Settings.tsx          profile, Appearance (theme/text/contrast/motion), usage, plan…
+      History.tsx           cross-tool creation archive
+      Tutorial.tsx          searchable guides
+      StyleGuide.tsx        living design system w/ live contrast ratios
+      Admin.tsx             owner console (/admin): brand, prices, limits,
+                            tool flags, banner, plan switch, credit grants
+  server/
+    index.mjs               THE Phase-1 API (see §4–§6). Zero npm dependencies
+    data/makerlab.db        SQLite state (git-ignored; created on first boot)
+  scripts/
+    a11y.mjs                legibility gate (Playwright-core + axe-core, Edge)
+    api-smoke.mjs           API verification (17 checks)
+  vite.config.ts            dev/preview proxy /v1 + /health → :8787
+  BACKEND.md                server run notes + API surface
+recon/FEATURES.md           feature map from the live reference product (research)
+ROADMAP.md                  sequencing, tier contents, paywall triggers, deferrals
+README.md                   product summary + owner-controls section
+```
+
+---
+
+## 3. The pipelines
+
+### 3.1 Auth pipeline
+
+```
+Login form (email + password, ≥8 chars)
+  │
+  ├─ API reachable ──► POST /v1/auth/login
+  │                      ├─ 200 → store token (makerlab-token), apply
+  │                      │          server user + balances to store
+  │                      ├─ 401 → POST /v1/auth/register (first sign-in)
+  │                      │          ├─ 201 → session issued, Free grant applied
+  │                      │          └─ error → toast, stay signed out
+  │                      │          (wrong password on a real account NEVER
+  │                      │           falls through to local mode)
+  └─ network error ──► local demo mode: any name/email signs in,
+                       state in localStorage only
+```
+
+Server side: passwords scrypt-hashed with a per-user salt (`node:crypto`);
+session tokens are 32-byte random values, stored SHA-256-hashed, 30-day expiry;
+logout deletes the session row. Seeded demo user `victor@example.com / demo1234`
+is created on first boot (`SEED_DEMO=0` disables). Every login/failed-login is
+written to `audit_log`.
+
+### 3.2 Video job pipeline (the hero flow, end to end)
+
+Client wizard steps (`src/pages/VideoWizard.tsx`): Format → Topic → Angle →
+Voice → Script → Visuals → Captions → **Render** → Preview. Steps 1–7 are
+client-side (script text from the deterministic generator in `lib/mock.ts`).
+At Render, if a session token exists:
+
+```
+POST /v1/projects {type:'video', title, payload:{topic, format, style, …}}   (best-effort)
+POST /v1/jobs     {type:'video_render', input:{topic, format, style, voice, music, …}}
+  │
+  ├─ balance check: videos_left < 1 → 402 insufficient_credits
+  │     → wizard opens the Upgrade dialog (no local spend attempted)
+  ├─ 201 job created (status queued, stage scripting, progress 5)
+  │     + ledger row  job_charge  −1  (same transaction — atomic)
+  │
+  ├─ SPA polls GET /v1/jobs/:id every 600 ms, mirrors progress/stage to UI
+  ├─ worker tick advances one stage per JOB_TICK_MS:
+  │     scripting → voicing → imaging → assembling → encoding → done(100)
+  ├─ done   → history entry added, store.syncMe() pulls fresh balances
+  └─ failed (only when input.topic contains __FAIL__ — the test hook)
+            → ledger refund +1 job_refund, toast explains, balances re-synced
+```
+
+No-token / unreachable-server path: the previous local mock render (interval
+progress bar + local `spend('videosLeft')`). `/settings` and the sidebar always
+show whichever balances are authoritative for the current mode.
+
+### 3.3 Owner-config pipeline (runtime controls)
+
+`/admin` edits `AppConfig` in the global store (brand, prices, Free limits,
+per-tool `Live/Preview/Off`, announcement banner). Brand accent is written to
+the `--color-brand*` CSS tokens so buttons, focus rings, badges, sidebar and
+charts follow live. Prices flow into Pricing + the upgrade dialog. Flags flow
+into `Shell` (nav visibility, PREVIEW chips) and `FeatureGate` (Off → holding
+page; Preview → notice strip). **Scope honesty:** today this config persists in
+browser localStorage — it is a product-surface control, not yet a server-side
+one. Persisting it server-side is part of the deferred ownership program.
+
+### 3.4 Quality gates (run before calling anything done)
+
+| Gate | Command | Proves |
+|---|---|---|
+| Types + bundle | `npm run build` | `tsc -b` clean, production build succeeds |
+| Lint | `npm run lint` | oxlint clean (1 known benign Fast-Refresh warning in `ui.tsx`) |
+| Legibility | `npm run check:a11y` | 20/20 routes: no text <12px, AA contrast, ≥24px targets, placeholder contrast, no h-overflow — at 1366px, 390px+120% text, high-contrast |
+| API | `npm run test:api` | 17 live checks: health, 401s, register/login, grants, charge, job lifecycle, refund, plan grant |
+
+---
+
+## 4. Data model (`server/data/makerlab.db`, SQLite)
+
+| Table | Holds | Key rules |
+|---|---|---|
+| `users` | account + plan + balance columns | email unique (case-insensitive); balances are the fast read path |
+| `sessions` | token hashes + expiry | server stores SHA-256 of the token, never the token |
+| `projects` | user-owned work items (type, title, JSON payload) | always scoped to owner |
+| `jobs` | type, status, stage, progress, input JSON, error, timestamps | `queued/running/done/failed`; input preserved for replay/debugging |
+| `credit_ledger` | **append-only** money trail: kind, delta, balance_after, reason, ref | never updated/deleted; the proof behind every balance |
+| `audit_log` | auth + plan + job lifecycle events | who/what/when for privileged-ish actions |
+
+Balance invariant: `users.*_left/credits` columns and ledger rows are written
+in **one transaction** (`adjust()` in `server/index.mjs`), so they cannot drift.
+Free grant on register: 6 videos, 20 coach credits, 10 trend searches, 3 website
+builds. Plan upgrade floors (demo endpoint): 40 videos, 500 coach, 50 images.
+
+---
+
+## 5. API reference
+
+| Method · Route | Auth | Behaviour |
+|---|---|---|
+| `GET /health` `/v1/health` | public | `{ok, service, db, jobs:{status:count}}` |
+| `POST /v1/auth/register` | public | `{name,email,password}` → 201 `{token,user}`; 409 duplicate; 422 validation |
+| `POST /v1/auth/login` | public | `{email,password}` → 200 `{token,user}`; 401 generic |
+| `POST /v1/auth/logout` | bearer | revokes session → 204 |
+| `GET /v1/me` | bearer | `{user:{…,usage:{…}}}` |
+| `GET /v1/me/usage` | bearer | balances + last 50 ledger entries |
+| `POST /v1/me/plan` | bearer | demo plan switch `{plan}` + paid floors + ledger grants |
+| `POST /v1/projects` | bearer | `{type,title,payload}` → 201 |
+| `GET /v1/projects` | bearer | own projects, newest first (max 100) |
+| `POST /v1/jobs` | bearer | `{type:'video_render', input}` → 201 job; **402** if no video credit |
+| `GET /v1/jobs` | bearer | own jobs, newest first (max 50) |
+| `GET /v1/jobs/:id` | bearer + owner | single job (404 if not yours) |
+
+Errors are JSON `{error, message}`; body limit 1 MB; CORS allows localhost origins.
+
+---
+
+## 6. Credits & plans — the rules as built
+
+- **Charge at job creation, refund on failure.** Never charge on completion
+  (a crash mid-render would strand the user), never leave a charge without a
+  ledger row.
+- **Only video renders are metered server-side today** (`kind:'video'`, cost 1).
+  Coach/image/trend/website balances exist in the schema and ledger kinds but
+  are decremented client-side in local demo mode; server metering for them is
+  the next wiring step when their flows are hardened.
+- **Tiers sell capacity, not pages:** Free proves the product (6 videos, one
+  per format…); Pro adds minutes/HD/export; Premium adds Autopilot; Ultimate
+  adds seats/API. Prices live in the owner config; entitlements are demo-set
+  until Stripe webhooks become the only writer.
+- **Limits clamping:** lowering a Free limit in `/admin` clamps accounts above
+  the new ceiling (local mode) — server mode enforces on charge regardless.
+
+---
+
+## 7. Runbook
+
+```bash
+cd app
+npm install          # once (SPA deps; server needs none)
+npm run server       # terminal 1 → API :8787, seeds Victor on first boot
+npm run dev          # terminal 2 → SPA (Vite prints its port, e.g. 5199)
+```
+
+| Task | How |
+|---|---|
+| Demo sign-in | `victor@example.com` / `demo1234` on the login page |
+| Verify backend | `npm run test:api` (server must be up) |
+| Verify UI quality | `npm run check:a11y` (+ `A11Y_WIDTH=390 A11Y_SCALE=xlarge`, `A11Y_CONTRAST=high` variants) |
+| Production build | `npm run build` then `npm run preview` |
+| Reset everything | delete `server/data/makerlab.db*`; in-browser: Settings → reset demo data |
+| Inspect the DB | any SQLite client on `server/data/makerlab.db` (WAL mode) |
+| Change worker speed | `JOB_TICK_MS=200 npm run server` |
+| No-seed mode | `SEED_DEMO=0 npm run server` |
+
+Troubleshooting:
+
+| Symptom | Cause / fix |
+|---|---|
+| Sign-in works but balances look “local” | server not running (or Vite proxy target down) → start `npm run server`; a wrong password never falls back, so reaching the dashboard with no token means local mode |
+| `402` on render | server balance is 0 → upgrade via Pricing/`/v1/me/plan`, or reset DB |
+| Job stuck at a stage | worker ticks only while the server process lives; check `/health` job counts |
+| Port 8787 busy | `PORT=8788 npm run server` and update the proxy in `vite.config.ts` |
+| DB locked errors | WAL mode is on; ensure no second server process shares the file |
+
+---
+
+## 8. What is real vs simulated (no surprises)
+
+| Piece | Status |
+|---|---|
+| Accounts, sessions, password hashing | **Real** |
+| Credit ledger + server-side enforcement (video) | **Real** |
+| Job lifecycle, progress, failure refund | **Real mechanism**, simulated stage work |
+| Script text, scene images, voiceover, final MP4 | **Simulated** (deterministic client generators; GradientArt placeholders) |
+| Research datasets (channels, trends, stores, ads) | **Seeded samples** in `lib/data.ts` |
+| Coach answers | **Canned** domain responses client-side |
+| Plan grants via `/v1/me/plan` | **Demo writer** — replace with Stripe webhooks before charging |
+| Owner console config | **Real controls, browser-persisted** (server persistence deferred) |
+| Autopilot publishing, YouTube/Drive connections, exports | **UI + mocked actions** |
+| Legibility/a11y enforcement | **Real**, automated on every verification run |
+
+---
+
+## 9. Extension playbooks
+
+**Add a job type:** accept it in `POST /v1/jobs` validation → add its stages to
+the tick switch → define its ledger `kind` + cost in `BALANCE_COLUMN` → poll it
+from the page the same way VideoWizard polls. The charge/refund pattern copies as-is.
+
+**Swap SQLite → Postgres:** replace the `node:sqlite` calls in `index.mjs` behind
+the same route handlers (keep the route shapes and ledger semantics); add Drizzle
+only when migrations/query shapes outgrow hand-written SQL. Nothing client-side changes.
+
+**Make one stage real (e.g. TTS):** implement that tick branch with a provider
+adapter (`{provider, cost_cents, render(input) → asset_ref}`), store the asset
+reference on the job, keep the same stage/progress contract. Add per-job cost
+capping before enabling it for free accounts.
+
+**Add Stripe:** prices move to Stripe; checkout page → webhook
+`checkout.session.completed` verifies signature → server writes plan +
+ledger grants (and nothing else writes entitlements). `/v1/me/plan` is deleted
+in the same change. Refund/cancel/dunning come from webhook events, audited.
+
+**Deploy (when you're ready):** one VPS + Docker Compose (API, worker later,
+Caddy for TLS) or any Node host with a persistent volume for the DB file;
+reverse-proxy `/v1` to the API or set `VITE_API_URL`. Back up `makerlab.db`
+(WAL-safe copy or `sqlite3 .backup`) — that file is currently the entire business.
+
+---
+
+## 10. Verification ledger (evidence, Dec 2026)
+
+- `npm run test:api` → **17/17 PASS** (health, 401 unauth, register 201, Free grant 6/20, duplicate 409, wrong-password 401, login, project create, job queued, server charge 6→5, ledger charge row, job done at 100%, `__FAIL__` job failed, refund nets balance back, Pro grant ≥40, project list)
+- Browser E2E (dev server + API): API login as Victor → password field present, token stored, sidebar shows server balances → wizard completed → job `done/100%`, ledger `job_charge −1` balance_after 5, UI re-synced to 5, zero console errors
+- `npm run build` → clean (tsc + Vite; only the known chunk-size advisory)
+- `npm run lint` → clean except pre-existing Fast-Refresh advisory in `ui.tsx`
+- `npm run check:a11y` → **20/20 routes PASS** at 1366px default; also passed 390px @120% text and high-contrast variants
+- Dark mode (Settings → Appearance → Theme, first-run follows OS scheme): gate extended (`A11Y_THEME=dark`) → **20/20 PASS** in dark desktop, dark 390px @120% text, and light regression; browser toggle persists across reload
+
+---
+
+## 11. Deferred until necessary (explicit decision log)
+
+1. **Ownership/admin program** — platform roles, break-glass, approvals, full
+   audit UI. Only when a second operator or real-money exposure exists.
+2. **Postgres / Redis / object storage / queues** — when SQLite + in-process
+   tick stops being enough (concurrency, multi-instance, large assets).
+3. **Real media pipeline** — provider adapters for script/image/TTS/render,
+   with per-job cost caps.
+4. **Stripe billing** — checkout, webhooks-as-entitlement-writer, dunning.
+5. **Depth work** — Ad Library / Competitor Analyzer / 3D+avatar / team seats
+   stay `Preview` until their data sources exist; hero flows (video, research,
+   product export) get depth first.
+
+Next recommended milestone: deploy Phase 1 so real people can test it, then the
+first real generation stage (TTS or images) inside the existing job contract.
+
+**Decisions taken (14 Dec 2026)**
+
+- **Primary persona: Affiliate Marketers.** The platform's job is to make them succeed hugely:
+  find promotable offers/niches fast (Trend Finder, Faceless Finder, Store Finder), produce
+  promo content at volume (Video Maker, Image Maker), and convert attention into clicks/sales
+  (product pages, lead magnets, Autopilot). Hero-flow drill-downs are chosen against this
+  persona, together with the owner, before any of them is deepened.
+- **Dark mode shipped** (see §10 evidence) — part of the vision-friendly mandate.
+- **Live testing:** the Phase-1 server now also serves the built SPA (`dist/`) on one origin
+  (`npm run build && npm run server`), exposed for owner testing via a Cloudflare quick tunnel.
+  The tunnel URL is ephemeral (changes on restart); a named tunnel + custom domain replaces it
+  before any public sharing.

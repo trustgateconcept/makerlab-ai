@@ -1,0 +1,145 @@
+@import "tailwindcss";
+
+@theme {
+  /* Text */
+  --color-ink: #14121f;
+  --color-muted: #5f5b73;        /* 6.5:1 on white */
+  --color-subtle: #6f6b85;       /* 5.1:1 — placeholders, meta */
+
+  /* Surfaces + lines */
+  --color-line: #e3dfee;         /* card separators (decorative) */
+  --color-field: #8f89a3;        /* 3.3:1 — form control borders (WCAG 1.4.11) */
+  --color-canvas: #f7f6fb;
+  --color-surface: #ffffff;      /* cards, sidebar, modals, inputs */
+  --color-panel: #f7f6fb;        /* inset panels, tracks, hover wells */
+
+  /* Brand */
+  --color-brand: #6d4af5;        /* 5.1:1 with white text */
+  --color-brand-dark: #5330d6;   /* 7.9:1 on brand-soft */
+  --color-brand-soft: #efeaff;
+
+  /* Type scale — 16 base, 14 secondary, 13 meta, 12 floor */
+  --text-meta: 0.8125rem;
+  --text-meta--line-height: 1.45;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+html {
+  font-size: 16px;
+  scroll-behavior: smooth;
+  color-scheme: light;
+}
+
+html, body, #root { height: 100%; }
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Visible focus for every interactive element */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+::selection { background: var(--color-brand); color: #fff; }
+
+.skip-link {
+  position: absolute;
+  left: 0.75rem;
+  top: -4rem;
+  z-index: 100;
+  border-radius: 0.75rem;
+  background: var(--color-surface);
+  padding: 0.65rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-ink);
+  box-shadow: 0 8px 24px rgb(20 18 31 / 0.18);
+  transition: top 0.15s ease;
+}
+.skip-link:focus { top: 0.75rem; }
+
+.scrollbar-thin::-webkit-scrollbar { width: 10px; height: 10px; }
+.scrollbar-thin::-webkit-scrollbar-thumb { background: #c9c3d9; border-radius: 99px; border: 2px solid transparent; background-clip: content-box; }
+.scrollbar-thin::-webkit-scrollbar-thumb:hover { background: #b3acc7; background-clip: content-box; }
+
+@keyframes shimmer { 100% { transform: translateX(100%); } }
+.shimmer { position: relative; overflow: hidden; }
+.shimmer::after {
+  content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent);
+  animation: shimmer 1.6s infinite;
+}
+
+@keyframes floaty { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+.floaty { animation: floaty 5s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Reading preferences (Settings → Appearance) */
+html[data-scale="large"] { font-size: 17px; }
+html[data-scale="xlarge"] { font-size: 18px; }
+
+html[data-contrast="high"] {
+  --color-muted: #3d3950;
+  --color-subtle: #47435a;
+  --color-line: #b3acc7;
+  --color-field: #55506a;
+}
+html[data-contrast="high"] .border-line { border-color: #b3acc7; }
+
+/* Dark theme (Settings → Appearance). Values checked for ≥4.5:1 body text
+   on surface/canvas and ≥3:1 for the field border. Brand stays #6d4af5 so
+   white button text keeps its 5.1:1; brand-coloured *text* on dark surfaces
+   is lightened via the .text-brand override below. */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --color-ink: #f0edf7;
+  --color-muted: #b7b1cc;
+  --color-subtle: #a79fc0;
+  --color-line: #37324c;
+  --color-field: #8a84a5;
+  --color-canvas: #100e18;
+  --color-surface: #1b1826;
+  --color-panel: #231f36;
+  --color-brand-dark: #c9b8ff;
+  --color-brand-soft: #2b2447;
+}
+html[data-theme="dark"] .text-brand { color: #a78bfa; }
+/* Emerald-700 text/icons are too dark on dark surfaces (3.2:1); brighten.
+   Emerald-800 chips on emerald-50 are unaffected and stay AA in both themes. */
+html[data-theme="dark"] .text-emerald-700 { color: #34d399; }
+/* Gold eyebrow in the Pricing output mock. */
+html[data-theme="dark"] .text-\[\#a16207\] { color: #e3a008; }
+html[data-theme="dark"] .border-line { border-color: #37324c; }
+
+html[data-theme="dark"][data-contrast="high"] {
+  --color-muted: #ddd8ef;
+  --color-subtle: #d2cbe8;
+  --color-line: #5f5980;
+  --color-field: #aaa4c4;
+}
+html[data-theme="dark"][data-contrast="high"] .border-line { border-color: #5f5980; }
+
+html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}

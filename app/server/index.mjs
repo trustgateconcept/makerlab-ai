@@ -1,0 +1,437 @@
+// MakerLab Phase-1 API server — zero dependencies (Node >= 22 built-ins only).
+//
+// Run:  npm run server          (http://localhost:8787)
+// Env:  PORT (8787) · HOST (127.0.0.1) · MAKERLAB_DB · SEED_DEMO=0 · JOB_TICK_MS (700)
+//
+// What is real here: accounts (scrypt-hashed passwords), bearer sessions,
+// projects, background-attempted jobs with stage progression, and an
+// append-only credit ledger. Balances are enforced server-side; the SPA's
+// localStorage state is only a cache/fallback when this server is not running.
+// What is still mocked: generation/renderer stages are simulated ticks —
+// the queue, metering and failure-refund path are the real parts a future
+// worker (ffmpeg/TTS/LLM adapters, Postgres, Redis) plugs into.
+
+import { createServer } from 'node:http'
+import { DatabaseSync } from 'node:sqlite'
+import { scryptSync, randomBytes, randomUUID, createHash, timingSafeEqual } from 'node:crypto'
+import { mkdirSync, readFileSync, existsSync, statSync } from 'node:fs'
+import { dirname, join, normalize, resolve, extname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const PORT = Number(process.env.PORT || 8787)
+const HOST = process.env.HOST || '127.0.0.1'
+const DB_PATH = process.env.MAKERLAB_DB || join(here, 'data', 'makerlab.db')
+const JOB_TICK_MS = Number(process.env.JOB_TICK_MS || 700)
+const PLANS = ['free', 'pro', 'premium', 'ultimate']
+
+mkdirSync(dirname(DB_PATH), { recursive: true })
+const db = new DatabaseSync(DB_PATH)
+db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;')
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  password_hash TEXT NOT NULL,
+  salt TEXT NOT NULL,
+  plan TEXT NOT NULL DEFAULT 'free',
+  videos_left INTEGER NOT NULL DEFAULT 0,
+  coach_credits INTEGER NOT NULL DEFAULT 0,
+  images_left INTEGER NOT NULL DEFAULT 0,
+  trend_searches_left INTEGER NOT NULL DEFAULT 0,
+  website_builds_left INTEGER NOT NULL DEFAULT 0,
+  minutes_used INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS projects (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  type TEXT NOT NULL,
+  title TEXT NOT NULL,
+  payload TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS jobs (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  project_id TEXT,
+  type TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'queued',
+  stage TEXT NOT NULL DEFAULT 'scripting',
+  progress INTEGER NOT NULL DEFAULT 0,
+  input TEXT,
+  error TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  completed_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS credit_ledger (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  delta INTEGER NOT NULL,
+  balance_after INTEGER NOT NULL,
+  reason TEXT NOT NULL,
+  ref_type TEXT,
+  ref_id TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS audit_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT,
+  action TEXT NOT NULL,
+  meta TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
+CREATE INDEX IF NOT EXISTS idx_ledger_user ON credit_ledger(user_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_projects_user ON projects(user_id, created_at DESC);
+`)
+
+const now = () => Date.now()
+const sha = s => createHash('sha256').update(s).digest('hex')
+
+function hashPassword(password, salt) {
+  return scryptSync(password, salt, 64).toString('hex')
+}
+
+function audit(userId, action, meta = {}) {
+  db.prepare('INSERT INTO audit_log (user_id, action, meta, created_at) VALUES (?, ?, ?, ?)')
+    .run(userId, action, JSON.stringify(meta), now())
+}
+
+// Balance columns are the fast path; the ledger is the proof. Every change
+// goes through adjust() inside one transaction so both always agree.
+const BALANCE_COLUMN = {
+  video: 'videos_left', coach: 'coach_credits', image: 'images_left',
+  trend: 'trend_searches_left', website: 'website_builds_left',
+}
+
+function adjust(userId, kind, delta, reason, refType = null, refId = null) {
+  const col = BALANCE_COLUMN[kind]
+  const user = db.prepare(`SELECT ${col} AS bal FROM users WHERE id = ?`).get(userId)
+  if (!user) throw new Error('user not found')
+  const after = user.bal + delta
+  db.prepare(`UPDATE users SET ${col} = ? WHERE id = ?`).run(after, userId)
+  db.prepare('INSERT INTO credit_ledger (user_id, kind, delta, balance_after, reason, ref_type, ref_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(userId, kind, delta, after, reason, refType, refId, now())
+  return after
+}
+
+function grantFreePlan(userId) {
+  adjust(userId, 'video', 6, 'free_plan_grant')
+  adjust(userId, 'coach', 20, 'free_plan_grant')
+  adjust(userId, 'trend', 10, 'free_plan_grant')
+  adjust(userId, 'website', 3, 'free_plan_grant')
+}
+
+function createUser(name, email, password) {
+  const id = randomUUID()
+  const salt = randomBytes(16).toString('hex')
+  db.prepare('INSERT INTO users (id, name, email, password_hash, salt, plan, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(id, name, email, hashPassword(password, salt), salt, 'free', now())
+  grantFreePlan(id)
+  audit(id, 'user.registered', { email, plan: 'free' })
+  return id
+}
+
+function publicUser(u) {
+  return {
+    id: u.id, name: u.name, email: u.email, plan: u.plan,
+    usage: {
+      videosLeft: u.videos_left, coachCredits: u.coach_credits, images: u.images_left,
+      trendSearches: u.trend_searches_left, websiteBuilds: u.website_builds_left, minutes: u.minutes_used,
+    },
+  }
+}
+
+function issueSession(userId) {
+  const token = randomBytes(32).toString('hex')
+  db.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
+    .run(sha(token), userId, now(), now() + 30 * 24 * 3600 * 1000)
+  return token
+}
+
+function userByToken(req) {
+  const header = req.headers.authorization || ''
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : ''
+  if (!token) return null
+  const s = db.prepare('SELECT user_id, expires_at FROM sessions WHERE token_hash = ?').get(sha(token))
+  if (!s || s.expires_at < now()) return null
+  return db.prepare('SELECT * FROM users WHERE id = ?').get(s.user_id) || null
+}
+
+function withTransaction(fn) {
+  db.exec('BEGIN')
+  try { const r = fn(); db.exec('COMMIT'); return r }
+  catch (e) { db.exec('ROLLBACK'); throw e }
+}
+
+// Seeded local demo account (disable with SEED_DEMO=0). Password: demo1234
+if (process.env.SEED_DEMO !== '0' && !db.prepare("SELECT id FROM users WHERE email = 'victor@example.com'").get()) {
+  const id = createUser('Victor', 'victor@example.com', 'demo1234')
+  console.log(`[seed] demo account victor@example.com / demo1234 (${id})`)
+}
+
+// ---- job worker: advances queued jobs one stage per tick ------------------
+const STAGES = ['scripting', 'voicing', 'imaging', 'assembling', 'encoding']
+
+function tickJobs() {
+  const jobs = db.prepare("SELECT * FROM jobs WHERE status IN ('queued','running') ORDER BY created_at ASC LIMIT 5").all()
+  for (const job of jobs) {
+    const input = safeJson(job.input, {})
+    const idx = STAGES.indexOf(job.stage)
+    const failing = typeof input.topic === 'string' && input.topic.includes('__FAIL__')
+
+    if (failing && job.stage === 'encoding') {
+      withTransaction(() => {
+        db.prepare("UPDATE jobs SET status='failed', stage='failed', error=?, updated_at=?, completed_at=? WHERE id=?")
+          .run('Simulated render failure (input contained __FAIL__)', now(), now(), job.id)
+        adjust(job.user_id, 'video', 1, 'job_refund', 'job', job.id)
+        audit(job.user_id, 'job.failed', { jobId: job.id, refunded: 1 })
+      })
+      continue
+    }
+
+    if (idx >= STAGES.length - 1) {
+      withTransaction(() => {
+        db.prepare("UPDATE jobs SET status='done', stage='done', progress=100, updated_at=?, completed_at=? WHERE id=?")
+          .run(now(), now(), job.id)
+        audit(job.user_id, 'job.done', { jobId: job.id })
+      })
+    } else {
+      const stage = STAGES[idx + 1]
+      db.prepare("UPDATE jobs SET status='running', stage=?, progress=?, updated_at=? WHERE id=?")
+        .run(stage, Math.round(((idx + 2) / (STAGES.length + 1)) * 100), now(), job.id)
+    }
+  }
+}
+setInterval(tickJobs, JOB_TICK_MS)
+
+// ---- http plumbing ---------------------------------------------------------
+function safeJson(text, fallback) {
+  try { return text ? JSON.parse(text) : fallback } catch { return fallback }
+}
+
+function send(res, status, body) {
+  const payload = body === undefined ? '' : JSON.stringify(body)
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(payload) })
+  res.end(payload)
+}
+
+function cors(req, res) {
+  const origin = req.headers.origin || ''
+  const allowed = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) ? origin : '*'
+  res.setHeader('access-control-allow-origin', allowed)
+  res.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS')
+  res.setHeader('access-control-allow-headers', 'content-type, authorization')
+  res.setHeader('vary', 'Origin')
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = []
+    let size = 0
+    req.on('data', c => {
+      size += c.length
+      if (size > 1_000_000) { reject(Object.assign(new Error('body too large'), { status: 413 })); req.destroy() }
+      chunks.push(c)
+    })
+    req.on('end', () => {
+      if (!chunks.length) return resolve({})
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))) }
+      catch { reject(Object.assign(new Error('invalid JSON'), { status: 400 })) }
+    })
+    req.on('error', reject)
+  })
+}
+
+function jobView(j) {
+  return {
+    id: j.id, projectId: j.project_id, type: j.type, status: j.status, stage: j.stage,
+    progress: j.progress, input: safeJson(j.input, {}), error: j.error,
+    createdAt: j.created_at, updatedAt: j.updated_at, completedAt: j.completed_at,
+  }
+}
+
+// ---- built SPA (production): serve ../dist same-origin with the API -------
+const DIST_DIR = resolve(here, '..', 'dist')
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png',
+  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.ico': 'image/x-icon',
+  '.json': 'application/json', '.woff2': 'font/woff2', '.woff': 'font/woff',
+  '.txt': 'text/plain; charset=utf-8', '.webp': 'image/webp',
+}
+
+function tryServeStatic(res, path) {
+  if (!existsSync(DIST_DIR)) return false
+  let decoded = path
+  try { decoded = decodeURIComponent(path) } catch { decoded = path }
+  const rel = normalize(decoded).replace(/^(\.\.[/\\])+/, '')
+  const file = resolve(DIST_DIR, '.' + (rel.startsWith('/') || rel.startsWith('\\') ? rel : '/' + rel))
+  if (!file.startsWith(DIST_DIR)) return false
+  let target = file
+  if (!existsSync(target) || !statSync(target).isFile()) {
+    if (extname(decoded)) return false // missing asset -> 404 JSON below
+    target = join(DIST_DIR, 'index.html') // SPA fallback for client routes
+    if (!existsSync(target)) return false
+  }
+  const body = readFileSync(target)
+  const ext = extname(target).toLowerCase()
+  const cache = target.includes(`${join('assets')}`) && ext !== '.html'
+    ? 'public, max-age=31536000, immutable'
+    : 'no-cache'
+  res.writeHead(200, { 'content-type': MIME[ext] || 'application/octet-stream', 'content-length': body.length, 'cache-control': cache })
+  res.end(body)
+  return true
+}
+
+const server = createServer(async (req, res) => {
+  cors(req, res)
+  if (req.method === 'OPTIONS') { res.writeHead(204); return res.end() }
+  const url = new URL(req.url, 'http://localhost')
+  const path = url.pathname.replace(/\/$/, '') || '/'
+
+  try {
+    if (req.method === 'GET' && (path === '/health' || path === '/v1/health')) {
+      const counts = db.prepare("SELECT status, COUNT(*) c FROM jobs GROUP BY status").all()
+      return send(res, 200, { ok: true, service: 'makerlab-api', db: 'sqlite', jobs: Object.fromEntries(counts.map(c => [c.status, c.c])) })
+    }
+
+    // Built SPA (production single-origin): non-API GETs serve dist/ + fallback.
+    if (req.method === 'GET' && !path.startsWith('/v1') && tryServeStatic(res, path)) return
+
+    const body = req.method === 'POST' ? await readBody(req) : {}
+
+    // -- auth ---------------------------------------------------------------
+    if (req.method === 'POST' && path === '/v1/auth/register') {
+      const name = String(body.name || '').trim()
+      const email = String(body.email || '').trim().toLowerCase()
+      const password = String(body.password || '')
+      if (!name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return send(res, 422, { error: 'invalid_input', message: 'Name and a valid email are required.' })
+      if (password.length < 8) return send(res, 422, { error: 'weak_password', message: 'Password must be at least 8 characters.' })
+      if (db.prepare('SELECT id FROM users WHERE email = ?').get(email)) return send(res, 409, { error: 'email_taken', message: 'An account with this email already exists.' })
+      const token = withTransaction(() => { const id = createUser(name, email, password); return issueSession(id) })
+      const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email)
+      return send(res, 201, { token, user: publicUser(user) })
+    }
+
+    if (req.method === 'POST' && path === '/v1/auth/login') {
+      const email = String(body.email || '').trim().toLowerCase()
+      const password = String(body.password || '')
+      const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email)
+      const ok = user && timingSafeEqual(Buffer.from(hashPassword(password, user.salt)), Buffer.from(user.password_hash))
+      if (!ok) {
+        audit(user?.id || null, 'auth.login_failed', { email })
+        return send(res, 401, { error: 'invalid_credentials', message: 'Email or password is incorrect.' })
+      }
+      const token = issueSession(user.id)
+      audit(user.id, 'auth.login', {})
+      return send(res, 200, { token, user: publicUser(user) })
+    }
+
+    if (req.method === 'POST' && path === '/v1/auth/logout') {
+      const header = req.headers.authorization || ''
+      if (header.startsWith('Bearer ')) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha(header.slice(7).trim()))
+      return send(res, 204)
+    }
+
+    // -- everything below needs a session ------------------------------------
+    const me = userByToken(req)
+    if (!me) return send(res, 401, { error: 'unauthorized', message: 'Sign in required.' })
+
+    if (req.method === 'GET' && path === '/v1/me') return send(res, 200, { user: publicUser(me) })
+
+    if (req.method === 'GET' && path === '/v1/me/usage') {
+      const ledger = db.prepare('SELECT kind, delta, balance_after, reason, ref_type, ref_id, created_at FROM credit_ledger WHERE user_id = ? ORDER BY id DESC LIMIT 50').all(me.id)
+      return send(res, 200, { user: publicUser(me), ledger })
+    }
+
+    // Demo entitlement writer (Phase 1): self-service plan switch for local
+    // testing. Production must replace this with Stripe-webhook-driven plans.
+    if (req.method === 'POST' && path === '/v1/me/plan') {
+      const plan = String(body.plan || '')
+      if (!PLANS.includes(plan)) return send(res, 422, { error: 'invalid_plan' })
+      withTransaction(() => {
+        db.prepare('UPDATE users SET plan = ? WHERE id = ?').run(plan, me.id)
+        if (plan !== 'free') {
+          const grants = { video: 40, coach: 500, image: 50 }
+          for (const [kind, floor] of Object.entries(grants)) {
+            const col = BALANCE_COLUMN[kind]
+            const cur = db.prepare(`SELECT ${col} bal FROM users WHERE id = ?`).get(me.id).bal
+            if (cur < floor) adjust(me.id, kind, floor - cur, 'plan_upgrade_grant', 'plan', plan)
+          }
+        }
+        audit(me.id, 'plan.changed', { plan })
+      })
+      const fresh = db.prepare('SELECT * FROM users WHERE id = ?').get(me.id)
+      return send(res, 200, { user: publicUser(fresh) })
+    }
+
+    if (req.method === 'POST' && path === '/v1/projects') {
+      const type = String(body.type || 'video')
+      const title = String(body.title || 'Untitled').slice(0, 240)
+      const id = randomUUID()
+      db.prepare('INSERT INTO projects (id, user_id, type, title, payload, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(id, me.id, type, title, JSON.stringify(body.payload ?? {}), now())
+      return send(res, 201, { id, type, title, createdAt: now() })
+    }
+
+    if (req.method === 'GET' && path === '/v1/projects') {
+      const rows = db.prepare('SELECT id, type, title, payload, created_at FROM projects WHERE user_id = ? ORDER BY created_at DESC LIMIT 100').all(me.id)
+      return send(res, 200, { projects: rows.map(r => ({ id: r.id, type: r.type, title: r.title, payload: safeJson(r.payload, {}), createdAt: r.created_at })) })
+    }
+
+    const jobMatch = path.match(/^\/v1\/jobs(?:\/([^/]+))?$/)
+    if (jobMatch) {
+      if (req.method === 'POST' && path === '/v1/jobs') {
+        const type = String(body.type || 'video_render')
+        if (type !== 'video_render') return send(res, 422, { error: 'unsupported_job', message: `Job type "${type}" is not available yet.` })
+        const input = (body.input && typeof body.input === 'object') ? body.input : {}
+        const result = withTransaction(() => {
+          const fresh = db.prepare('SELECT videos_left FROM users WHERE id = ?').get(me.id)
+          if (fresh.videos_left < 1) {
+            const err = new Error('Not enough video credits on this plan.')
+            err.status = 402; err.code = 'insufficient_credits'; throw err
+          }
+          const id = randomUUID()
+          db.prepare('INSERT INTO jobs (id, user_id, project_id, type, status, stage, progress, input, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            .run(id, me.id, body.projectId || null, type, 'queued', 'scripting', 5, JSON.stringify(input), now(), now())
+          adjust(me.id, 'video', -1, 'job_charge', 'job', id)
+          audit(me.id, 'job.created', { jobId: id, type })
+          return db.prepare('SELECT * FROM jobs WHERE id = ?').get(id)
+        })
+        return send(res, 201, { job: jobView(result) })
+      }
+      if (req.method === 'GET' && !jobMatch[1]) {
+        const rows = db.prepare('SELECT * FROM jobs WHERE user_id = ? ORDER BY created_at DESC LIMIT 50').all(me.id)
+        return send(res, 200, { jobs: rows.map(jobView) })
+      }
+      if (req.method === 'GET' && jobMatch[1]) {
+        const job = db.prepare('SELECT * FROM jobs WHERE id = ? AND user_id = ?').get(jobMatch[1], me.id)
+        if (!job) return send(res, 404, { error: 'not_found', message: 'Job not found.' })
+        return send(res, 200, { job: jobView(job) })
+      }
+    }
+
+    return send(res, 404, { error: 'not_found', message: `No route for ${req.method} ${path}` })
+  } catch (err) {
+    const status = err.status || 500
+    if (status >= 500) console.error('[api]', err)
+    return send(res, status, { error: err.code || 'server_error', message: err.message || 'Server error' })
+  }
+})
+
+server.listen(PORT, HOST, () => {
+  console.log(`MakerLab API listening on http://${HOST}:${PORT}  (db: ${DB_PATH})`)
+  console.log(existsSync(DIST_DIR) ? `[spa] serving built app from ${DIST_DIR}` : '[spa] no dist/ found — run `npm run build` for production serving (dev uses Vite)')
+})
