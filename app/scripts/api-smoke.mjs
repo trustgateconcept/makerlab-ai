@@ -73,6 +73,17 @@ const after = (await call('GET', '/v1/me/usage', { token })).json
 check('failure refunds the credit (charge -1 then refund +1, net still 5)', after.user?.usage?.videosLeft === 5, `videosLeft=${after.user?.usage?.videosLeft}`)
 check('ledger records refund', after.ledger?.some(l => l.reason === 'job_refund' && l.delta === 1))
 
+// Server-metered trend spend (Hero 1): charge, ledger row, drain to 402.
+const spend1 = await call('POST', '/v1/me/spend', { token, body: { kind: 'trend', amount: 1 } })
+check('trend spend accepted (10 -> 9)', spend1.status === 200 && spend1.json.user?.usage?.trendSearches === 9, `trendSearches=${spend1.json.user?.usage?.trendSearches}`)
+const spendLedger = (await call('GET', '/v1/me/usage', { token })).json
+check('spend recorded in ledger', spendLedger.ledger?.some(l => l.reason === 'spend_trend' && l.delta === -1 && l.kind === 'trend'))
+let drained = spend1
+for (let i = 0; i < 12 && drained.status === 200; i++) {
+  drained = await call('POST', '/v1/me/spend', { token, body: { kind: 'trend', amount: 1 } })
+}
+check('trend credits exhaust with 402', drained.status === 402 && drained.json.error === 'insufficient_credits', `status ${drained.status}`)
+
 const upgraded = await call('POST', '/v1/me/plan', { token, body: { plan: 'pro' } })
 check('plan switch to pro raises balances', upgraded.json.user?.usage?.videosLeft >= 40, `videosLeft=${upgraded.json.user?.usage?.videosLeft}`)
 

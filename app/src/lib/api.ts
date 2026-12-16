@@ -97,6 +97,11 @@ export async function apiSetPlan(plan: string) {
   return request<{ user: ServerUser }>('POST', '/v1/me/plan', { plan })
 }
 
+/** Server-metered spend (trend searches, coach credits). 402 when exhausted. */
+export async function apiSpendCredits(kind: 'trend' | 'coach' | 'image' | 'website', amount = 1) {
+  return request<{ user: ServerUser }>('POST', '/v1/me/spend', { kind, amount })
+}
+
 export async function apiCreateProject(type: string, title: string, payload: Record<string, unknown>) {
   return request<{ id: string }>('POST', '/v1/projects', { type, title, payload })
 }

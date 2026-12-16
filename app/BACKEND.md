@@ -26,7 +26,7 @@ stops being authoritative.
 Verify the API on its own:
 
 ```bash
-npm run test:api   # 17 checks: auth, ledger, job lifecycle, refund, plan grant
+npm run test:api   # 20 checks: auth, ledger, job lifecycle, refund, spend metering, plan grant
 ```
 
 ## How it works
@@ -59,6 +59,7 @@ npm run test:api   # 17 checks: auth, ledger, job lifecycle, refund, plan grant
 | `POST /v1/auth/register` · `/login` · `/logout` | Accounts and sessions |
 | `GET /v1/me` | Current user + usage balances |
 | `GET /v1/me/usage` | Balances + last 50 ledger entries |
+| `POST /v1/me/spend` | Metered spend `{kind:'trend'|'coach'|'image'|'website', amount}` → user; **402** when exhausted (trend is free-plan-only metering; paid = unlimited research) |
 | `POST /v1/me/plan` | Demo plan switch (pre-Stripe) |
 | `POST/GET /v1/projects` | Per-user projects |
 | `POST /v1/jobs` · `GET /v1/jobs` · `GET /v1/jobs/:id` | Video render jobs (`402` when out of video credits) |

@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react'
-import { Search, Play, Camera, SlidersHorizontal, TrendingUp, DollarSign, Users, ExternalLink, BadgeCheck } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { Search, Play, Camera, SlidersHorizontal, TrendingUp, DollarSign, Users, ExternalLink, BadgeCheck, Target, Check } from 'lucide-react'
 import { Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Tabs, cn } from '../components/ui'
 import { channels, type Channel } from '../lib/data'
+import { channelFit } from '../lib/affiliate'
 
 type Platform = 'youtube' | 'instagram'
 
@@ -9,16 +11,19 @@ const nf = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDig
 const money = (n: number) => `$${nf.format(n)}/mo`
 
 export default function FacelessFinder() {
+  const nav = useNavigate()
   const [platform, setPlatform] = useState<Platform>('youtube')
   const [q, setQ] = useState('')
   const [niche, setNiche] = useState('All niches')
   const [sort, setSort] = useState('Subscribers: high to low')
   const [products, setProducts] = useState(false)
   const [affiliates, setAffiliates] = useState(false)
+  const [affReady, setAffReady] = useState(false)
   const [insta, setInsta] = useState(false)
   const [active, setActive] = useState<Channel | null>(null)
 
   const niches = useMemo(() => ['All niches', ...Array.from(new Set(channels.map(c => c.niche)))], [])
+  const fits = useMemo(() => new Map(channels.map(c => [c.id, channelFit(c)])), [])
 
   const results = useMemo(() => {
     let rows = channels.filter(c => c.platform === platform)
@@ -29,16 +34,17 @@ export default function FacelessFinder() {
     if (niche !== 'All niches') rows = rows.filter(c => c.niche === niche)
     if (products) rows = rows.filter(c => c.sellsProducts)
     if (affiliates) rows = rows.filter(c => c.affiliates)
+    if (affReady) rows = rows.filter(c => (fits.get(c.id)?.score ?? 0) >= 60)
     if (insta) rows = rows.filter(c => c.hasInstagram)
-    return rows.sort((a, b) => sort.startsWith('Subscribers') ? b.subs - a.subs : sort.startsWith('Revenue') ? b.revenue - a.revenue : b.growth - a.growth)
-  }, [platform, q, niche, sort, products, affiliates, insta])
+    return rows.sort((a, b) => sort.startsWith('Subscribers') ? b.subs - a.subs : sort.startsWith('Revenue') ? b.revenue - a.revenue : sort.startsWith('Affiliate') ? (fits.get(b.id)?.score ?? 0) - (fits.get(a.id)?.score ?? 0) : b.growth - a.growth)
+  }, [platform, q, niche, sort, products, affiliates, affReady, insta, fits])
 
   return (
     <div>
       <PageHeader
         eyebrow="Research"
         title="Faceless Finder"
-        sub="Discover faceless, AI-generated channels across every niche. Filter by what they sell, who they promote and where they post."
+        sub="Discover faceless, AI-generated channels worth copying. Every channel is scored for affiliate fit — who sells, who promotes, and what is copyable."
         right={<Badge tone="brand"><Users className="size-3" />{channels.length} channels in sample data</Badge>}
       />
 
@@ -64,6 +70,7 @@ export default function FacelessFinder() {
               <Select value={sort} onChange={e => setSort(e.target.value)}>
                 <option>Subscribers: high to low</option>
                 <option>Revenue: high to low</option>
+                <option>Affiliate fit: high to low</option>
                 <option>Fastest growing</option>
               </Select>
             </Field>
@@ -71,6 +78,7 @@ export default function FacelessFinder() {
               {[
                 { label: 'Sells digital products', value: products, set: setProducts },
                 { label: 'Runs affiliate offers', value: affiliates, set: setAffiliates },
+                { label: 'Affiliate-ready (fit 60+)', value: affReady, set: setAffReady },
                 { label: 'Has an Instagram account', value: insta, set: setInsta },
               ].map(f => (
                 <label key={f.label} className="flex cursor-pointer items-center gap-2 text-[0.8125rem]">
@@ -79,7 +87,7 @@ export default function FacelessFinder() {
                 </label>
               ))}
             </div>
-            <Button variant="outline" size="sm" className="w-full" onClick={() => { setQ(''); setNiche('All niches'); setProducts(false); setAffiliates(false); setInsta(false); setSort('Subscribers: high to low') }}>
+            <Button variant="outline" size="sm" className="w-full" onClick={() => { setQ(''); setNiche('All niches'); setProducts(false); setAffiliates(false); setAffReady(false); setInsta(false); setSort('Subscribers: high to low') }}>
               Reset filters
             </Button>
           </div>
@@ -92,7 +100,7 @@ export default function FacelessFinder() {
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {results.map(c => (
+            {results.map(c => { const fit = fits.get(c.id)!; return (
               <Card key={c.id} className="overflow-hidden p-0" onClick={() => setActive(c)}>
                 <div className="h-24" style={{ background: c.gradient }} />
                 <div className="-mt-6 px-4 pb-4">
@@ -111,9 +119,13 @@ export default function FacelessFinder() {
                     {c.affiliates && <Badge>Affiliates</Badge>}
                     {c.hasInstagram && <Badge>IG</Badge>}
                   </div>
+                  <div className="mt-2.5">
+                    <div className="flex items-center justify-between text-xs"><span className="text-muted">Affiliate fit</span><span className="font-bold">{fit.label} · {fit.score}</span></div>
+                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-panel" role="img" aria-label={`Affiliate fit ${fit.score} out of 100`}><div className="h-full rounded-full bg-brand" style={{ width: `${fit.score}%` }} /></div>
+                  </div>
                 </div>
               </Card>
-            ))}
+            ) })}
           </div>
 
           {results.length === 0 && (
@@ -157,8 +169,25 @@ export default function FacelessFinder() {
             <div className="mt-4 rounded-xl bg-panel p-3 text-xs text-muted">
               <b className="text-ink">Why it works:</b> evergreen search demand, low face-time dependency and a clear product upsell at the end of each video.
             </div>
-            <div className="mt-4 flex gap-2">
+            <div className="mt-4 rounded-xl border border-brand/30 bg-brand-soft/40 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-xs font-bold"><Target className="size-3.5 text-brand" />Promote like this channel</span>
+                <Badge tone={channelFit(active).score >= 70 ? 'green' : channelFit(active).score >= 45 ? 'brand' : 'gray'}>Affiliate fit {channelFit(active).score} · {channelFit(active).label}</Badge>
+              </div>
+              <ul className="mt-2 space-y-1.5">
+                {channelFit(active).signals.map(s => (
+                  <li key={s} className="flex gap-2 text-xs leading-relaxed text-muted"><Check className="mt-0.5 size-3.5 shrink-0 text-emerald-700" />{s}</li>
+                ))}
+              </ul>
+              <div className="mt-2.5 space-y-1">
+                {channelFit(active).offers.map(o => (
+                  <p key={o.category} className="text-xs text-muted"><b className="text-ink">{o.category}</b> · {o.payout}</p>
+                ))}
+              </div>
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2">
               <Button icon={<Play className="size-4" />} onClick={() => setActive(null)}>Study this channel</Button>
+              <Button variant="outline" icon={<TrendingUp className="size-4" />} onClick={() => { setActive(null); nav(`/trend-finder?q=${encodeURIComponent(active.niche)}`) }}>Check the niche trend</Button>
               <Button variant="outline" icon={<ExternalLink className="size-4" />} onClick={() => setActive(null)}>Open channel</Button>
             </div>
           </div>

@@ -40,7 +40,7 @@ same screens, but balances are browser-held and self-attested.
 Quality pipeline (runs alongside, gates every change):
   npm run build     → tsc -b + vite build        (typecheck + bundle)
   npm run check:a11y→ axe-core + custom rules    (12px floor, AA, 24px targets)
-  npm run test:api  → live API smoke test        (17 checks, needs server up)
+  npm run test:api  → live API smoke test        (20 checks, needs server up)
 ```
 
 Ports: SPA dev `5199` (whatever Vite prints), API `8787`. The SPA never calls
@@ -100,7 +100,7 @@ app/
     data/makerlab.db        SQLite state (git-ignored; created on first boot)
   scripts/
     a11y.mjs                legibility gate (Playwright-core + axe-core, Edge)
-    api-smoke.mjs           API verification (17 checks)
+    api-smoke.mjs           API verification (20 checks)
   vite.config.ts            dev/preview proxy /v1 + /health → :8787
   BACKEND.md                server run notes + API surface
 recon/FEATURES.md           feature map from the live reference product (research)
@@ -320,7 +320,7 @@ reverse-proxy `/v1` to the API or set `VITE_API_URL`. Back up `makerlab.db`
 
 ## 10. Verification ledger (evidence, Dec 2026)
 
-- `npm run test:api` → **17/17 PASS** (health, 401 unauth, register 201, Free grant 6/20, duplicate 409, wrong-password 401, login, project create, job queued, server charge 6→5, ledger charge row, job done at 100%, `__FAIL__` job failed, refund nets balance back, Pro grant ≥40, project list)
+- `npm run test:api` → **20/20 PASS** (health, 401 unauth, register 201, Free grant 6/20, duplicate 409, wrong-password 401, login, project create, job queued, server charge 6→5, ledger charge row, job done at 100%, `__FAIL__` job failed, refund nets balance back, trend spend 10→9 + ledger row + drain→402, Pro grant ≥40, project list)
 - Browser E2E (dev server + API): API login as Victor → password field present, token stored, sidebar shows server balances → wizard completed → job `done/100%`, ledger `job_charge −1` balance_after 5, UI re-synced to 5, zero console errors
 - `npm run build` → clean (tsc + Vite; only the known chunk-size advisory)
 - `npm run lint` → clean except pre-existing Fast-Refresh advisory in `ui.tsx`
@@ -353,6 +353,12 @@ first real generation stage (TTS or images) inside the existing job contract.
   (product pages, lead magnets, Autopilot). Hero-flow drill-downs are chosen against this
   persona, together with the owner, before any of them is deepened.
 - **Dark mode shipped** (see §10 evidence) — part of the vision-friendly mandate.
+- **Hero 1 shipped: "Promotable now" research** (Trend Finder + Faceless Finder, `src/lib/affiliate.ts`):
+  deterministic affiliate-fit scoring from growth/interest/channel-supply, Promote/Test/Niche-down
+  verdicts with reasons, seeded offer angles with payout bands, first-video hooks, channel fit bars +
+  "Affiliate-ready" filter/sort, modal "Promote like this channel" panel cross-linked into Trend Finder.
+  Trend searches are now server-metered (`POST /v1/me/spend`, ledger `spend_trend`, 402 at zero on Free)
+  with local-mode fallback on Pages. Verified: smoke 20/20, a11y light+dark 20/20, in-browser spend E2E.
 - **Live testing:** the Phase-1 server also serves the built SPA (`dist/`) on one origin
   (`npm run build && npm run server`) for local full-stack testing. The permanent public URL is
   **GitHub Pages: https://trustgateconcept.github.io/makerlab-ai/** (repo `trustgateconcept/makerlab-ai`,

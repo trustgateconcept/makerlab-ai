@@ -1,17 +1,20 @@
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Search, TrendingUp, Flame, Globe2, Calendar, ArrowUpRight, Lock } from 'lucide-react'
+import { Search, TrendingUp, Flame, Globe2, Calendar, ArrowUpRight, Lock, Target, Lightbulb, Video } from 'lucide-react'
 import { Badge, Button, Card, Input, PageHeader, Tabs } from '../components/ui'
-import { growingNiches } from '../lib/data'
+import { channels, growingNiches } from '../lib/data'
 import { series } from '../lib/mock'
 import { useApp } from '../lib/store'
+import { ApiError, apiSpendCredits, hasApiToken } from '../lib/api'
+import { trackedChannelsFor, trendProfile } from '../lib/affiliate'
 import { UpgradeModal } from '../components/Upgrade'
 
 type Mode = 'trends' | 'outliers' | 'explore'
 
 export default function TrendFinder() {
-  const { usage, spend, user, toast } = useApp()
+  const { usage, spend, user, toast, syncMe } = useApp()
+  const nav = useNavigate()
   const [params] = useSearchParams()
   const [mode, setMode] = useState<Mode>('trends')
   const [q, setQ] = useState(params.get('q') ?? '')
@@ -23,9 +26,23 @@ export default function TrendFinder() {
   const data = useMemo(() => series(active + range, 52), [active, range])
   const outliers = useMemo(() => growingNiches.slice(0, 10).map(n => ({ ...n, spike: series('outlier' + n.topic, 26) })), [])
 
-  const run = (term?: string) => {
+  const run = async (term?: string) => {
     const t = (term ?? q).trim()
     if (!t) { toast('Type a topic to explore.', 'warn'); return }
+    // Server-metered first (authoritative credits); local demo mode fallback.
+    if (hasApiToken()) {
+      try {
+        await apiSpendCredits('trend')
+        setActive(t)
+        void syncMe()
+        toast(`Showing YouTube interest for “${t}”.`, 'success')
+        return
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 402) { setUpgrade(true); return }
+        if (e instanceof ApiError) { toast(e.message, 'warn'); return }
+        // Network error: fall through to local spend.
+      }
+    }
     if (user?.plan === 'free' && usage.trendSearches <= 0) { setUpgrade(true); return }
     if (!spend('trendSearches')) { setUpgrade(true); return }
     setActive(t)
@@ -38,12 +55,17 @@ export default function TrendFinder() {
     return Math.round(((last - first) / first) * 100)
   }, [data])
 
+  const profile = useMemo(
+    () => trendProfile(active, growth, data[data.length - 1].value, trackedChannelsFor(active, channels)),
+    [active, growth, data],
+  )
+
   return (
     <div>
       <PageHeader
         eyebrow="Research"
         title="Trend Finder"
-        sub="Is this YouTube niche growing? Type any topic and see how search interest has moved before you build a channel around it."
+        sub="Find niches actually worth promoting. Type any topic — see search momentum, saturation, and the offers affiliates monetise with."
         right={<Badge tone="brand"><Flame className="size-3" />{user?.plan === 'free' ? `${usage.trendSearches} searches left` : 'Unlimited'}</Badge>}
       />
 
@@ -112,11 +134,56 @@ export default function TrendFinder() {
               <div className="text-xl font-bold">{data[data.length - 1].value}</div>
               <div className="text-xs text-muted">index · peak {Math.max(...data.map(d => d.value))}</div>
             </div>
-            <div className="rounded-xl border border-line p-3">
-              <div className="text-xs uppercase tracking-wide text-muted">Verdict</div>
-              <div className="mt-0.5 text-[0.8125rem] font-semibold">{growth > 25 ? 'Rising fast — move now' : growth > 0 ? 'Steady growth — worth testing' : 'Flat or fading — niche down'}</div>
+            <div className="rounded-xl border border-brand/30 bg-brand-soft/40 p-3">
+              <div className="text-xs uppercase tracking-wide text-muted">Affiliate verdict</div>
+              <div className="mt-0.5 text-[0.8125rem] font-bold">{profile.verdict}</div>
+              <div className="mt-2 flex items-center justify-between text-xs"><span className="text-muted">Affiliate fit</span><span className="font-bold">{profile.fit}/100</span></div>
+              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface" role="img" aria-label={`Affiliate fit ${profile.fit} out of 100`}><div className="h-full rounded-full bg-brand" style={{ width: `${profile.fit}%` }} /></div>
+              <p className="mt-2 text-xs text-muted">Saturation: <b className="text-ink">{profile.saturation}</b></p>
             </div>
             <Button variant="outline" size="sm" className="w-full" onClick={() => run(active + ' for beginners')}>Check a related angle</Button>
+          </div>
+        </div>
+      </Card>
+
+      <Card className="mt-4 p-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <Target className="size-4 text-brand" />
+          <h2 className="text-sm font-bold">What you can promote here</h2>
+          <Badge tone="brand">Affiliate angles</Badge>
+        </div>
+        <p className="mt-1 max-w-2xl text-xs leading-relaxed text-muted">
+          Offer types with proven buyer intent around “{active}”. Lead with the angle, not the discount — the fit score and reasons below are computed from the growth, interest and channel-supply data shown above.
+        </p>
+        <div className="mt-4 grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+          <div>
+            <div className="space-y-2.5">
+              {profile.offers.map(o => (
+                <div key={o.category} className="rounded-xl border border-line p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-sm font-semibold">{o.category}</span>
+                    <Badge tone="green">{o.payout}</Badge>
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-muted">{o.angle}</p>
+                </div>
+              ))}
+            </div>
+            <ul className="mt-3 space-y-1.5">
+              {profile.reasons.map(r => (
+                <li key={r} className="flex gap-2 text-xs leading-relaxed text-muted">
+                  <span aria-hidden="true" className="mt-1.5 size-1.5 shrink-0 rounded-full bg-brand" />{r}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="h-fit rounded-xl bg-panel p-3.5">
+            <div className="flex items-center gap-1.5 text-xs font-bold"><Lightbulb className="size-3.5 text-brand" />First 3 video hooks</div>
+            <ul className="mt-2 space-y-2 text-xs leading-relaxed text-muted">
+              {profile.hooks.map(hk => <li key={hk}>“{hk}”</li>)}
+            </ul>
+            <Button size="sm" className="mt-3 w-full" icon={<Video className="size-3.5" />} onClick={() => nav(`/video-maker?topic=${encodeURIComponent(active)}`)}>
+              Make the first video
+            </Button>
           </div>
         </div>
       </Card>
@@ -148,16 +215,20 @@ export default function TrendFinder() {
           </div>
           <p className="mb-3 text-xs text-muted">Measured on real YouTube search data, year over year.</p>
           <div className="scrollbar-thin max-h-[420px] overflow-y-auto">
-            {growingNiches.map(n => (
-              <button key={n.topic} onClick={() => { setQ(n.topic); run(n.topic) }}
+            {growingNiches.map(n => {
+              const p = trendProfile(n.topic, n.growth, Math.min(80, 30 + n.growth * 0.4), trackedChannelsFor(n.topic, channels))
+              return (
+              <button key={n.topic} onClick={() => { setQ(n.topic); void run(n.topic) }}
                 className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-panel">
                 <span className="w-5 text-xs font-bold text-muted">{n.rank}</span>
                 <span>{n.emoji}</span>
                 <span className="flex-1 text-[0.8125rem] font-medium capitalize">{n.topic}</span>
                 {n.isNew && <Badge tone="amber">NEW</Badge>}
+                <Badge tone={p.fit >= 70 ? 'green' : p.fit >= 45 ? 'brand' : 'gray'}>Fit {p.fit}</Badge>
                 <span className="text-xs font-bold text-emerald-700">+{n.growth}%</span>
               </button>
-            ))}
+              )
+            })}
           </div>
         </Card>
 

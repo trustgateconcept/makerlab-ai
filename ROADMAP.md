@@ -51,7 +51,7 @@ Node server — scrypt auth + bearer sessions, SQLite, projects, jobs with stage
 progression, and an append-only credit ledger enforced server-side. The SPA uses
 it automatically when running (`npm run server` + `npm run dev`; Vite proxies
 `/v1`), and falls back to local demo mode when it is not. Verified: `npm run test:api`
-(17 checks) and an in-browser login → Video Maker render → server ledger charge.
+(20 checks) and an in-browser login → Video Maker render → server ledger charge.
 Seeded demo user: `victor@example.com / demo1234`.
 
 Deferred until necessary (owner decision): the full ownership/admin program,

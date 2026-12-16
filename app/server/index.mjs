@@ -377,6 +377,33 @@ const server = createServer(async (req, res) => {
       return send(res, 200, { user: publicUser(fresh) })
     }
 
+    // Server-metered spend for research/coach actions. Trend searches are
+    // free-plan metered only (paid plans show "Unlimited" research in the UI);
+    // coach credits are metered on every plan. Charge + ledger are atomic.
+    if (req.method === 'POST' && path === '/v1/me/spend') {
+      const kind = String(body.kind || '')
+      const amount = Number(body.amount ?? 1)
+      if (!BALANCE_COLUMN[kind] || !Number.isInteger(amount) || amount < 1 || amount > 100) {
+        return send(res, 422, { error: 'invalid_spend', message: 'kind must be trend/coach/image/website and amount 1-100.' })
+      }
+      if (kind === 'trend' && me.plan !== 'free') {
+        audit(me.id, 'credits.spent', { kind, amount, metered: false })
+        return send(res, 200, { user: publicUser(me) })
+      }
+      const result = withTransaction(() => {
+        const col = BALANCE_COLUMN[kind]
+        const bal = db.prepare(`SELECT ${col} AS bal FROM users WHERE id = ?`).get(me.id).bal
+        if (bal < amount) {
+          const err = new Error(`Not enough ${kind} credits on this plan.`)
+          err.status = 402; err.code = 'insufficient_credits'; throw err
+        }
+        adjust(me.id, kind, -amount, `spend_${kind}`, 'spend', kind)
+        audit(me.id, 'credits.spent', { kind, amount, metered: true })
+        return db.prepare('SELECT * FROM users WHERE id = ?').get(me.id)
+      })
+      return send(res, 200, { user: publicUser(result) })
+    }
+
     if (req.method === 'POST' && path === '/v1/projects') {
       const type = String(body.type || 'video')
       const title = String(body.title || 'Untitled').slice(0, 240)
