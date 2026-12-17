@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+app/server/data
+*.mp4
+Training Videos REA/
+makerlab doc/
+.git
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.local
