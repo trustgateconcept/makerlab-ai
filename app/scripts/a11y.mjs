@@ -48,7 +48,9 @@ const SCALE = process.env.A11Y_SCALE || 'default'
 const CONTRAST = process.env.A11Y_CONTRAST === 'high'
 const THEME = process.env.A11Y_THEME === 'dark' ? 'dark' : 'light'
 
-const browser = await chromium.launch({ channel: 'msedge', headless: true })
+const browser = process.env.A11Y_BROWSER === 'chromium'
+  ? await chromium.launch({ headless: true })
+  : await chromium.launch({ channel: 'msedge', headless: true }).catch(() => chromium.launch({ headless: true }))
 const context = await browser.newContext({ viewport: { width: WIDTH, height: 900 }, deviceScaleFactor: 1 })
 const page = await context.newPage()
 

@@ -113,9 +113,9 @@ localStorage.removeItem('makerlab-state-v1')
 
 ## What is mocked
 
-- All generation (scripts, scenes, images, product outlines, store themes, coach answers) is deterministic and local — no API keys, no cost, no network calls.
-- Auth, billing, email, YouTube/Drive connections and exports are simulated.
-- Research datasets are seeded samples in `app/src/lib/data.ts`; swap them for a real index or API later.
+- Generation content (scripts, scenes, images, voice, store themes, coach answers) is still deterministic/simulated — server jobs meter and track it, but no real media is rendered yet.
+- Auth is real against the local Phase-1 server (`app/server`, seeded demo user); billing, email, and YouTube/Drive connections are simulated. PDF/ePub product export is real.
+- Research datasets are seeded samples in `app/src/lib/data.ts` (scored by `lib/affiliate.ts`); swap them for real sources with caching later.
 
 ## Structure
 
@@ -130,10 +130,22 @@ app/src
 app/scripts/a11y.mjs   Playwright + axe-core legibility gate
 ```
 
-## Next steps if you want to productionise it
+## Productionise — phased plan (status as of Dec 2026)
 
-1. Replace `lib/store.tsx` with Supabase auth + tables (`users`, `subscriptions`, `usage_tracking`, `history`).
-2. Put generation behind server functions (script, image, TTS, render queue) and stream progress.
-3. Swap seeded research data for real sources with caching.
-4. Add Stripe/PayPal checkout and webhook-driven plan state.
-5. Move the legibility gate into CI on every pull request.
+The original list assumed a future backend; Phase 1 shipped a zero-dependency Node/SQLite server
+instead (`app/server`, see `app/BACKEND.md` + `PLAYBOOK.md`). Current sequencing:
+
+1. **Auth + tables — done, differently.** No Supabase: own scrypt auth, sessions, `users/projects/
+   jobs/credit_ledger/schedules/audit_log`, server-enforced metering. Migrate SQLite → Postgres only
+   when concurrency demands it (route shapes stay identical).
+2. **CI legibility gate — landing with this change.** Every push/PR runs build + lint + API smoke +
+   `check:a11y` (`.github/workflows/ci.yml`).
+3. **Go public (next, on owner's word).** Deploy the API (`server/index.mjs` serves dist + `/v1` on one
+   origin) to a small VPS/Fly/Railway with a custom domain, backups, and env secrets. GitHub Pages
+   stays the demo-mode showcase; the deployed API makes shared-link visitors real accounts.
+4. **Real research data.** Replace seeded datasets with a real source (start: YouTube Data API for
+   Trend Finder) behind a server-side cache. After first beta feedback shows which numbers users distrust.
+5. **Real generation pipeline.** Worker stages become actual script→TTS→image→render provider calls
+   with per-job cost caps; polling upgrades to SSE progress. Before charging anyone.
+6. **Stripe last.** Checkout + webhook-verified entitlements replace the demo plan endpoint.
+   Charge only once generation is real.

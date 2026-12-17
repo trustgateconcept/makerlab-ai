@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+        working-directory: app
+      - run: npm run build
+        working-directory: app
+      - run: npm run lint
+        working-directory: app
+      - name: Install Chromium for the legibility gate
+        run: npx playwright-core install --with-deps chromium
+        working-directory: app
+      - name: Start API + preview servers
+        working-directory: app
+        run: |
+          nohup node server/index.mjs > /tmp/api.log 2>&1 &
+          nohup npx vite preview --port 5199 > /tmp/preview.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8787/v1/health >/dev/null && curl -sf http://127.0.0.1:5199/login >/dev/null; then
+              echo "servers up"
+              break
+            fi
+            sleep 2
+          done
+      - name: API smoke test
+        run: npm run test:api
+        working-directory: app
+      - name: Legibility gate (20 routes)
+        run: npm run check:a11y
+        working-directory: app
+        env:
+          A11Y_URL: http://localhost:5199
+          A11Y_BROWSER: chromium
