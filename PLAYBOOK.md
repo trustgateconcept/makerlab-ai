@@ -383,6 +383,10 @@ first real generation stage (TTS or images) inside the existing job contract.
   grouped queue (Coming up / Published / Cancelled) auto-refreshing every 8s, stats, next-production
   stages, and a **Draft library** fed by History (Hero 1/2 outputs) that loads into the composer.
   Verified in-browser: Pro lock → upgrade → schedule in 10s → server published it. Smoke 32 checks.
+- **Mantra (owner decision, Dec 2026):** "Research a niche, Create a Product or Offer, Run on
+  Autopilot" — short form **Research · Create · Run on Autopilot** (brand tagline, browser title,
+  login headline, dashboard sub). Sidebar groups are ordered to match: Research → Create → Run on
+  Autopilot. Saved configs carrying the old tagline migrate automatically in `mergeConfig`.
 - **Plan privilege is owner-granted only** (owner decision, final-deployment rule): server
   `/v1/me/plan` requires the `admin` role (seeded owner account); anyone else's plan is changed via
   `/v1/admin/users/:id/plan`, audited as `admin.plan_granted`. Client-side, self-upgrade is a no-op on

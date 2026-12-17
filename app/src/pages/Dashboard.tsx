@@ -31,7 +31,7 @@ export default function Dashboard() {
       <PageHeader
         eyebrow="Dashboard"
         title={`Welcome back, ${user?.name ?? 'there'}`}
-        sub="Create something, research a niche, or hand the whole thing to Autopilot."
+        sub="Research a niche, create a product or offer, then run it on Autopilot."
         right={<div className="flex flex-wrap gap-2"><Badge tone="brand"><Zap className="size-3" />{user?.plan} plan</Badge><Badge>{usage.videosLeft} videos left</Badge><Badge>{usage.coachCredits} coach credits</Badge></div>}
       />
 

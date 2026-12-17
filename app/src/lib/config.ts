@@ -68,7 +68,7 @@ export const toolNames: Record<ToolId, string> = {
 export const defaultConfig: AppConfig = {
   brand: {
     name: 'MakerLab AI',
-    tagline: 'Create · Research · Automate',
+    tagline: 'Research · Create · Run on Autopilot',
     supportEmail: 'support@makerlab.ai',
     accent: '#6d4af5',
   },
@@ -98,8 +98,11 @@ export const defaultConfig: AppConfig = {
 /** Fills in anything a saved state from an older version is missing. */
 export function mergeConfig(saved?: Partial<AppConfig> | null): AppConfig {
   const c = saved ?? {}
+  const brand = { ...defaultConfig.brand, ...c.brand }
+  // Mantra migration: saves carrying the pre-2026 tagline pick up the new one.
+  if (c.brand?.tagline === 'Create · Research · Automate') brand.tagline = defaultConfig.brand.tagline
   return {
-    brand: { ...defaultConfig.brand, ...c.brand },
+    brand,
     limits: { ...defaultConfig.limits, ...c.limits },
     prices: {
       free: { ...defaultConfig.prices.free, ...c.prices?.free },

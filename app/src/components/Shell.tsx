@@ -10,6 +10,14 @@ import { useApp } from '../lib/store'
 import { flagOf } from '../lib/config'
 
 const nav = [
+  // Mantra order: Research a niche → Create a product or offer → Run on Autopilot.
+  { group: 'Research', items: [
+    { to: '/trend-finder', label: 'Trend Finder', icon: TrendingUp },
+    { to: '/faceless-finder', label: 'Faceless Finder', icon: Search },
+    { to: '/store-finder', label: 'Store Finder', icon: Store },
+    { to: '/product-research', label: 'Product Research', icon: FlaskConical },
+    { to: '/ad-library', label: 'Ad Library', icon: Megaphone },
+  ]},
   { group: 'Create', items: [
     { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/video-maker', label: 'Video Maker', icon: Video },
@@ -17,16 +25,9 @@ const nav = [
     { to: '/product-suite', label: 'Digital Product Suite', icon: ShoppingBag },
     { to: '/prompt-maker', label: 'Prompt Maker', icon: Wand2 },
   ]},
-  { group: 'Research', items: [
-    { to: '/faceless-finder', label: 'Faceless Finder', icon: Search },
-    { to: '/trend-finder', label: 'Trend Finder', icon: TrendingUp },
-    { to: '/store-finder', label: 'Store Finder', icon: Store },
-    { to: '/product-research', label: 'Product Research', icon: FlaskConical },
-    { to: '/ad-library', label: 'Ad Library', icon: Megaphone },
-  ]},
-  { group: 'Automate', items: [
-    { to: '/coach', label: 'AI Coach', icon: Bot },
+  { group: 'Run on Autopilot', items: [
     { to: '/autopilot', label: 'Autopilot', icon: Sparkles, badge: 'NEW' },
+    { to: '/coach', label: 'AI Coach', icon: Bot },
     { to: '/tutorial', label: 'Tutorial', icon: BookOpen },
   ]},
 ]

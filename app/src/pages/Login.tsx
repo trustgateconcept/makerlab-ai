@@ -54,7 +54,7 @@ export default function Login() {
         <div className="absolute inset-0 opacity-25" style={{ backgroundImage: 'radial-gradient(circle at 20% 20%, #fff 0, transparent 30%), radial-gradient(circle at 80% 60%, #fff 0, transparent 35%)' }} />
         <div className="relative flex h-full flex-col justify-end p-12 text-white">
           <div className="max-w-md">
-            <h2 className="text-3xl font-bold leading-tight">Faceless videos, digital products and market research in one place.</h2>
+            <h2 className="text-3xl font-bold leading-tight">Research a niche, create a product or offer, run it on Autopilot.</h2>
             <p className="mt-3 text-sm text-white/70">Six formats, ten prompt builders, three research engines and an AI coach — rebuilt from an observed feature tour.</p>
             <div className="mt-6 flex flex-wrap gap-2 text-xs">
               {['9-step video wizard', 'Trend Finder', 'Store Finder', 'AI Coach'].map(x => (
