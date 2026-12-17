@@ -26,7 +26,7 @@ export function UpgradeModal({ open, onClose }: { open: boolean; onClose: () => 
               {p.features.slice(0, 5).map(f => <li key={f} className="flex gap-1.5 text-xs text-muted"><Check className="mt-0.5 size-3.5 shrink-0 text-emerald-700" />{f}</li>)}
             </ul>
             <Button className="mt-4 w-full" variant={p.id === 'pro' ? 'primary' : 'outline'}
-              onClick={() => { upgrade(p.id as Plan); toast(`You're on ${p.name}. Everything is unlocked.`, 'success'); onClose() }}>
+              onClick={() => { if (upgrade(p.id as Plan)) { toast(`You're on ${p.name}. Everything is unlocked.`, 'success'); onClose() } }}>
               Choose {p.name}
             </Button>
           </div>

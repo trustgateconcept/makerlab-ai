@@ -20,7 +20,7 @@ export type ServerUsage = {
   productsLeft: number
 }
 
-export type ServerUser = { id: string; name: string; email: string; plan: string; usage: ServerUsage }
+export type ServerUser = { id: string; name: string; email: string; plan: string; role?: string; usage: ServerUsage }
 
 export type ServerJob = {
   id: string
@@ -96,6 +96,11 @@ export async function apiMe() {
 
 export async function apiSetPlan(plan: string) {
   return request<{ user: ServerUser }>('POST', '/v1/me/plan', { plan })
+}
+
+/** Owner-only: grant any plan to any user (403 for non-admins). */
+export async function apiAdminSetPlan(userId: string, plan: string) {
+  return request<{ user: ServerUser }>('POST', `/v1/admin/users/${userId}/plan`, { plan })
 }
 
 /** Server-metered spend (trend searches, coach credits). 402 when exhausted. */

@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { HistoryItem, Plan } from './data'
 import { seedHistory } from './data'
 import { defaultConfig, mergeConfig, parseHex, shade, tint, toHex, type AppConfig, type ToolId, type ToolState } from './config'
-import { ApiError, apiLogin, apiLogout, apiMe, apiRegister, apiSetPlan, setToken, type ServerUser } from './api'
+import { ApiError, apiLogin, apiLogout, apiMe, apiRegister, apiSetPlan, hasApiToken, setToken, type ServerUser } from './api'
 
 type User = { name: string; email: string; plan: Plan }
 type Usage = { videosLeft: number; coachCredits: number; images: number; trendSearches: number; websiteBuilds: number; minutes: number; productsLeft: number }
@@ -21,7 +21,7 @@ type State = {
   login: (name: string, email: string, password?: string) => Promise<boolean>
   logout: () => void
   syncMe: () => Promise<boolean>
-  upgrade: (plan: Plan) => void
+  upgrade: (plan: Plan) => boolean
   addHistory: (item: Omit<HistoryItem, 'id' | 'createdAt'>) => void
   spend: (key: keyof Usage, amount?: number) => boolean
   grant: (key: keyof Usage, amount: number) => void
@@ -196,6 +196,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
     },
     upgrade(plan) {
+      // Privilege rule: plans are owner-granted only. On the public demo
+      // (no server session, non-localhost host) self-upgrade is a no-op;
+      // with a server session the API enforces the admin role (403 -> revert
+      // to the server record). Localhost dev keeps the instant switch.
+      if (!hasApiToken() && !['localhost', '127.0.0.1'].includes(location.hostname)) {
+        toast('Plan changes are made by the workspace owner from the admin console.', 'warn')
+        return false
+      }
       setUser(u => (u ? { ...u, plan } : u))
       if (plan !== 'free') {
         setUsage(u => ({
@@ -206,10 +214,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
           productsLeft: Math.max(u.productsLeft, 50),
         }))
       }
-      // When signed in against the API, the server record is authoritative.
       void apiSetPlan(plan).then(({ user: su }) => {
+        setUser(u => (u ? { ...u, plan: su.plan as Plan } : u))
         setUsage(su.usage)
-      }).catch(() => { /* local-only mode or signed out: local state stands */ })
+      }).catch(e => {
+        if (e instanceof ApiError && e.status === 403) {
+          toast('Only the workspace owner can change plans.', 'warn')
+          void apiMe().then(({ user: su }) => {
+            setUser({ name: su.name, email: su.email, plan: su.plan as Plan })
+            setUsage(su.usage)
+          }).catch(() => {})
+        }
+        // Network/unreachable: local state stands (localhost dev).
+      })
+      return true
     },
     addHistory(item) {
       setHistory(h => [{ ...item, id: Math.random().toString(36).slice(2, 9), createdAt: Date.now() }, ...h])

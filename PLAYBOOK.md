@@ -40,7 +40,7 @@ same screens, but balances are browser-held and self-attested.
 Quality pipeline (runs alongside, gates every change):
   npm run build     → tsc -b + vite build        (typecheck + bundle)
   npm run check:a11y→ axe-core + custom rules    (12px floor, AA, 24px targets)
-  npm run test:api  → live API smoke test        (30 checks, needs server up)
+  npm run test:api  → live API smoke test        (32 checks, needs server up)
 ```
 
 Ports: SPA dev `5199` (whatever Vite prints), API `8787`. The SPA never calls
@@ -100,7 +100,7 @@ app/
     data/makerlab.db        SQLite state (git-ignored; created on first boot)
   scripts/
     a11y.mjs                legibility gate (Playwright-core + axe-core, Edge)
-    api-smoke.mjs           API verification (30 checks)
+    api-smoke.mjs           API verification (32 checks)
   vite.config.ts            dev/preview proxy /v1 + /health → :8787
   BACKEND.md                server run notes + API surface
 recon/FEATURES.md           feature map from the live reference product (research)
@@ -214,7 +214,8 @@ builds, 0 product exports (paywall at export). Paid-plan floors (demo endpoint):
 | `POST /v1/auth/logout` | bearer | revokes session → 204 |
 | `GET /v1/me` | bearer | `{user:{…,usage:{…}}}` |
 | `GET /v1/me/usage` | bearer | balances + last 50 ledger entries |
-| `POST /v1/me/plan` | bearer | demo plan switch `{plan}` + paid floors + ledger grants |
+| `POST /v1/me/plan` | **admin only** | owner self-switch `{plan}` + paid floors + ledger grants (403 `admin_required` otherwise) |
+| `POST /v1/admin/users/:id/plan` | **admin only** | owner grants any user's plan + floors (audited `admin.plan_granted`) |
 | `POST /v1/projects` | bearer | `{type,title,payload}` → 201 |
 | `GET /v1/projects` | bearer | own projects, newest first (max 100) |
 | `POST /v1/jobs` | bearer | `{type:'video_render', input}` → 201 job; **402** if no video credit |
@@ -268,7 +269,7 @@ Troubleshooting:
 | Symptom | Cause / fix |
 |---|---|
 | Sign-in works but balances look “local” | server not running (or Vite proxy target down) → start `npm run server`; a wrong password never falls back, so reaching the dashboard with no token means local mode |
-| `402` on render | server balance is 0 → upgrade via Pricing/`/v1/me/plan`, or reset DB |
+| `402` on render | server balance is 0 → owner-granted plan (admin console), or reset DB |
 | Job stuck at a stage | worker ticks only while the server process lives; check `/health` job counts |
 | Port 8787 busy | `PORT=8788 npm run server` and update the proxy in `vite.config.ts` |
 | DB locked errors | WAL mode is on; ensure no second server process shares the file |
@@ -285,7 +286,7 @@ Troubleshooting:
 | Script text, scene images, voiceover, final MP4 | **Simulated** (deterministic client generators; GradientArt placeholders) |
 | Research datasets (channels, trends, stores, ads) | **Seeded samples** in `lib/data.ts` |
 | Coach answers | **Canned** domain responses client-side |
-| Plan grants via `/v1/me/plan` | **Demo writer** — replace with Stripe webhooks before charging |
+| Plan grants via admin endpoints | **Owner-only demo writer** (admin role required, audited) — replace with Stripe webhooks before charging |
 | Owner console config | **Real controls, browser-persisted** (server persistence deferred) |
 | Autopilot publishing, YouTube/Drive connections, exports | **UI + mocked actions** |
 | Legibility/a11y enforcement | **Real**, automated on every verification run |
@@ -321,7 +322,7 @@ reverse-proxy `/v1` to the API or set `VITE_API_URL`. Back up `makerlab.db`
 
 ## 10. Verification ledger (evidence, Dec 2026)
 
-- `npm run test:api` → **30/30 PASS** (health, 401 unauth, register 201, Free grant 12/40, duplicate 409, wrong-password 401, login, project create, job queued, server charge 12→11, ledger charge row, job done at 100%, `__FAIL__` job failed, refund nets balance back, trend spend 20→19 + ledger row + drain→402, free product export 402, Pro grant ≥80, pro product export done 50→49, non-premium schedule 403, premium schedule→cancelled, due schedule auto-published, project list)
+- `npm run test:api` → **32/32 PASS** (health, 401 unauth, register 201, Free grant 12/40, duplicate 409, wrong-password 401, login, project create, job queued, server charge 12→11, ledger charge row, job done at 100%, `__FAIL__` job failed, refund nets balance back, trend spend 20→19 + ledger row + drain→402, free product export 402, Pro grant ≥80, pro product export done 50→49, non-premium schedule 403, premium schedule→cancelled, due schedule auto-published, non-admin self-upgrade→403, owner admin login+grant, project list)
 - Browser E2E (dev server + API): API login as Victor → password field present, token stored, sidebar shows server balances → wizard completed → job `done/100%`, ledger `job_charge −1` balance_after 5, UI re-synced to 5, zero console errors
 - `npm run build` → clean (tsc + Vite; only the known chunk-size advisory)
 - `npm run lint` → clean except pre-existing Fast-Refresh advisory in `ui.tsx`
@@ -381,7 +382,13 @@ first real generation stage (TTS or images) inside the existing job contract.
   `plan_required` otherwise — Pro now sees the locked variant). UI: composer with slot suggestions,
   grouped queue (Coming up / Published / Cancelled) auto-refreshing every 8s, stats, next-production
   stages, and a **Draft library** fed by History (Hero 1/2 outputs) that loads into the composer.
-  Verified in-browser: Pro lock → upgrade → schedule in 10s → server published it. Smoke 30 checks.
+  Verified in-browser: Pro lock → upgrade → schedule in 10s → server published it. Smoke 32 checks.
+- **Plan privilege is owner-granted only** (owner decision, final-deployment rule): server
+  `/v1/me/plan` requires the `admin` role (seeded owner account); anyone else's plan is changed via
+  `/v1/admin/users/:id/plan`, audited as `admin.plan_granted`. Client-side, self-upgrade is a no-op on
+  the public demo (non-localhost, no session) and 403-reverts when signed in as a regular user;
+  `/admin` plan/credit controls are disabled on the public host. Stripe webhooks become the second
+  legitimate writer at monetization — never the browser button.
 - **Live testing:** the Phase-1 server also serves the built SPA (`dist/`) on one origin
   (`npm run build && npm run server`) for local full-stack testing. The permanent public URL is
   **GitHub Pages: https://trustgateconcept.github.io/makerlab-ai/** (repo `trustgateconcept/makerlab-ai`,

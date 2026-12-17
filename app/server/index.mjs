@@ -151,11 +151,18 @@ function grantFreePlan(userId) {
   adjust(userId, 'website', 6, 'free_plan_grant')
 }
 
-function createUser(name, email, password) {
+// Migration: owner role (plan privilege is admin-granted only, never self-service).
+if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === 'role')) {
+  db.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'")
+}
+// The seeded demo account is the workspace owner.
+db.exec("UPDATE users SET role='admin' WHERE email='victor@example.com'")
+
+function createUser(name, email, password, role = 'user') {
   const id = randomUUID()
   const salt = randomBytes(16).toString('hex')
-  db.prepare('INSERT INTO users (id, name, email, password_hash, salt, plan, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .run(id, name, email, hashPassword(password, salt), salt, 'free', now())
+  db.prepare('INSERT INTO users (id, name, email, password_hash, salt, plan, role, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(id, name, email, hashPassword(password, salt), salt, 'free', role, now())
   grantFreePlan(id)
   audit(id, 'user.registered', { email, plan: 'free' })
   return id
@@ -163,13 +170,30 @@ function createUser(name, email, password) {
 
 function publicUser(u) {
   return {
-    id: u.id, name: u.name, email: u.email, plan: u.plan,
+    id: u.id, name: u.name, email: u.email, plan: u.plan, role: u.role ?? 'user',
     usage: {
       videosLeft: u.videos_left, coachCredits: u.coach_credits, images: u.images_left,
       trendSearches: u.trend_searches_left, websiteBuilds: u.website_builds_left, minutes: u.minutes_used,
       productsLeft: u.products_left ?? 0,
     },
   }
+}
+
+/** Applies a plan + paid floors in one transaction. Actor is audited. */
+function applyPlan(userId, plan, actorId, action) {
+  return withTransaction(() => {
+    db.prepare('UPDATE users SET plan = ? WHERE id = ?').run(plan, userId)
+    if (plan !== 'free') {
+      const grants = { video: 80, coach: 1000, image: 100, product: 50 }
+      for (const [kind, floor] of Object.entries(grants)) {
+        const col = BALANCE_COLUMN[kind]
+        const cur = db.prepare(`SELECT ${col} bal FROM users WHERE id = ?`).get(userId).bal
+        if (cur < floor) adjust(userId, kind, floor - cur, 'plan_upgrade_grant', 'plan', plan)
+      }
+    }
+    audit(actorId, action, { plan, userId })
+    return db.prepare('SELECT * FROM users WHERE id = ?').get(userId)
+  })
 }
 
 function issueSession(userId) {
@@ -196,7 +220,7 @@ function withTransaction(fn) {
 
 // Seeded local demo account (disable with SEED_DEMO=0). Password: demo1234
 if (process.env.SEED_DEMO !== '0' && !db.prepare("SELECT id FROM users WHERE email = 'victor@example.com'").get()) {
-  const id = createUser('Victor', 'victor@example.com', 'demo1234')
+  const id = createUser('Victor', 'victor@example.com', 'demo1234', 'admin')
   console.log(`[seed] demo account victor@example.com / demo1234 (${id})`)
 }
 
@@ -408,25 +432,24 @@ const server = createServer(async (req, res) => {
       return send(res, 200, { user: publicUser(me), ledger })
     }
 
-    // Demo entitlement writer (Phase 1): self-service plan switch for local
-    // testing. Production must replace this with Stripe-webhook-driven plans.
+    // Plan changes are owner-granted ONLY (never self-service). Admins may
+    // switch their own plan here; granting anyone else uses the admin route
+    // below. Production billing will replace both with Stripe webhooks.
     if (req.method === 'POST' && path === '/v1/me/plan') {
+      if (me.role !== 'admin') return send(res, 403, { error: 'admin_required', message: 'Only the workspace owner can change plans.' })
       const plan = String(body.plan || '')
       if (!PLANS.includes(plan)) return send(res, 422, { error: 'invalid_plan' })
-      withTransaction(() => {
-        db.prepare('UPDATE users SET plan = ? WHERE id = ?').run(plan, me.id)
-        if (plan !== 'free') {
-          const grants = { video: 80, coach: 1000, image: 100, product: 50 }
-          for (const [kind, floor] of Object.entries(grants)) {
-            const col = BALANCE_COLUMN[kind]
-            const cur = db.prepare(`SELECT ${col} bal FROM users WHERE id = ?`).get(me.id).bal
-            if (cur < floor) adjust(me.id, kind, floor - cur, 'plan_upgrade_grant', 'plan', plan)
-          }
-        }
-        audit(me.id, 'plan.changed', { plan })
-      })
-      const fresh = db.prepare('SELECT * FROM users WHERE id = ?').get(me.id)
-      return send(res, 200, { user: publicUser(fresh) })
+      return send(res, 200, { user: publicUser(applyPlan(me.id, plan, me.id, 'plan.changed')) })
+    }
+
+    if (req.method === 'POST' && path.startsWith('/v1/admin/users/') && path.endsWith('/plan')) {
+      if (me.role !== 'admin') return send(res, 403, { error: 'admin_required', message: 'Only the workspace owner can change plans.' })
+      const plan = String(body.plan || '')
+      if (!PLANS.includes(plan)) return send(res, 422, { error: 'invalid_plan' })
+      const targetId = path.split('/')[4]
+      const target = db.prepare('SELECT * FROM users WHERE id = ?').get(targetId)
+      if (!target) return send(res, 404, { error: 'not_found', message: 'User not found.' })
+      return send(res, 200, { user: publicUser(applyPlan(targetId, plan, me.id, 'admin.plan_granted')) })
     }
 
     // Server-metered spend for research/coach actions. Trend searches are

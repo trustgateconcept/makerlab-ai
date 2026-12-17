@@ -7,6 +7,7 @@ import { Badge, Button, Card, Field, Input, PageHeader, Select, ToggleRow, cn } 
 import { useApp } from '../lib/store'
 import { accentPresets, contrast, flagOf, shade, tint, parseHex, toolNames, type ToolId, type ToolState } from '../lib/config'
 import { planCatalog, type Plan } from '../lib/data'
+import { hasApiToken } from '../lib/api'
 
 const tiers = planCatalog.filter(p => p.id !== 'free') as { id: Exclude<Plan, 'free'>; name: string }[]
 
@@ -37,6 +38,9 @@ export default function Admin() {
     config, user, usage, setBrand, setLimits, setPrice, setFlag, setBanner,
     resetOwner, reset, upgrade, grant, toast,
   } = useApp()
+  // Privilege controls are owner-only: on the public demo (no server session
+  // off-localhost) plan switches and credit grants are disabled.
+  const publicDemo = !hasApiToken() && !['localhost', '127.0.0.1'].includes(location.hostname)
   const [copied, setCopied] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
 
@@ -318,11 +322,12 @@ export default function Admin() {
           <Card className="p-5">
             <h2 className="text-base font-bold">Act as a customer</h2>
             <p className="mt-1 text-[0.8125rem] text-muted">Switch this account’s plan to see what each tier unlocks.</p>
+            {publicDemo && <p className="mt-2 rounded-lg bg-amber-50 p-2.5 text-xs leading-relaxed text-amber-900">Owner-only on the public demo — plans are granted by the workspace owner (or billing), never self-service.</p>}
             <div className="mt-3 grid grid-cols-2 gap-2">
               {planCatalog.map(p => (
                 <Button key={p.id} size="sm" variant={user?.plan === p.id ? 'soft' : 'outline'}
-                  disabled={user?.plan === p.id}
-                  onClick={() => { upgrade(p.id); toast(`Viewing as ${p.name}.`, 'success') }}>
+                  disabled={publicDemo || user?.plan === p.id}
+                  onClick={() => { if (upgrade(p.id)) toast(`Viewing as ${p.name}.`, 'success') }}>
                   {user?.plan === p.id ? `${p.name} · now` : p.name}
                 </Button>
               ))}
@@ -332,11 +337,12 @@ export default function Admin() {
           <Card className="p-5">
             <h2 className="text-base font-bold">Grant credits</h2>
             <p className="mt-1 text-[0.8125rem] text-muted">Support gesture, refund or a manual top-up.</p>
+            {publicDemo && <p className="mt-2 rounded-lg bg-amber-50 p-2.5 text-xs leading-relaxed text-amber-900">Owner-only on the public demo.</p>}
             <div className="mt-3 grid grid-cols-2 gap-2">
-              <Button size="sm" variant="outline" onClick={() => { grant('videosLeft', 10); toast('Added 10 videos.', 'success') }}>+10 videos</Button>
-              <Button size="sm" variant="outline" onClick={() => { grant('coachCredits', 100); toast('Added 100 coach credits.', 'success') }}>+100 coach</Button>
-              <Button size="sm" variant="outline" onClick={() => { grant('trendSearches', 10); toast('Added 10 searches.', 'success') }}>+10 searches</Button>
-              <Button size="sm" variant="outline" onClick={() => { grant('websiteBuilds', 3); toast('Added 3 builds.', 'success') }}>+3 builds</Button>
+              <Button size="sm" variant="outline" disabled={publicDemo} onClick={() => { grant('videosLeft', 10); toast('Added 10 videos.', 'success') }}>+10 videos</Button>
+              <Button size="sm" variant="outline" disabled={publicDemo} onClick={() => { grant('coachCredits', 100); toast('Added 100 coach credits.', 'success') }}>+100 coach</Button>
+              <Button size="sm" variant="outline" disabled={publicDemo} onClick={() => { grant('trendSearches', 10); toast('Added 10 searches.', 'success') }}>+10 searches</Button>
+              <Button size="sm" variant="outline" disabled={publicDemo} onClick={() => { grant('websiteBuilds', 3); toast('Added 3 builds.', 'success') }}>+3 builds</Button>
             </div>
           </Card>
 

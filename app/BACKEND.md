@@ -26,7 +26,7 @@ stops being authoritative.
 Verify the API on its own:
 
 ```bash
-npm run test:api   # 30 checks: auth, ledger, jobs, refund, spend/product metering, autopilot lifecycle, plan grant
+npm run test:api   # 32 checks: auth, ledger, jobs, refund, spend/product metering, autopilot lifecycle, admin-only plan grants
 ```
 
 ## How it works
@@ -45,9 +45,11 @@ npm run test:api   # 30 checks: auth, ledger, jobs, refund, spend/product meteri
   is in-process for now; the stage names are the contract a real
   ffmpeg/TTS/LLM worker will implement. A topic containing `__FAIL__` makes a
   job fail at encode (used by the smoke test to prove the refund path).
-- **Plans (demo only):** `POST /v1/me/plan` switches the caller's plan and
-  grants paid-tier floors. This exists so gating can be tested end-to-end.
-  Before charging anyone, replace it with Stripe-webhook-written entitlements.
+- **Plans (owner-granted only):** `POST /v1/me/plan` requires the `admin` role
+  (403 `admin_required` otherwise); granting any user their plan goes through
+  `POST /v1/admin/users/:id/plan`, audited as `admin.plan_granted`. The seeded
+  demo account is the owner. Before charging anyone, replace both with
+  Stripe-webhook-written entitlements — the browser never grants privilege.
 - **Audit:** logins, registrations, plan changes and job lifecycle events are
   recorded in `audit_log`.
 
@@ -61,7 +63,8 @@ npm run test:api   # 30 checks: auth, ledger, jobs, refund, spend/product meteri
 | `GET /v1/me/usage` | Balances + last 50 ledger entries |
 | `POST /v1/me/spend` | Metered spend `{kind:'trend'|'coach'|'image'|'website', amount}` → user; **402** when exhausted (trend is free-plan-only metering; paid = unlimited research) |
 | `GET/POST /v1/autopilot/schedules` · `POST .../:id/cancel` | Publishing queue (**403** unless Premium/Ultimate); publisher tick moves due items scheduled → publishing → published |
-| `POST /v1/me/plan` | Demo plan switch (pre-Stripe) |
+| `POST /v1/me/plan` | Owner (admin role) self-switch only — 403 `admin_required` otherwise |
+| `POST /v1/admin/users/:id/plan` | Owner grants any user's plan + paid floors (audited) |
 | `POST/GET /v1/projects` | Per-user projects |
 | `POST /v1/jobs` · `GET /v1/jobs` · `GET /v1/jobs/:id` | `video_render` + `product_export` jobs, metered per type (`402` when out of that credit; Free has 0 product credits) |
 

@@ -67,8 +67,7 @@ export default function Pricing() {
   const maxSaving = Math.round(Math.max(0, ...catalog.filter(p => p.monthly > 0 && p.annual > 0).map(p => 1 - p.annual / (p.monthly * 12))) * 100)
 
   const choose = (p: Plan) => {
-    upgrade(p)
-    toast(p === 'free' ? 'Downgraded to Free.' : `You're on ${p}. Everything unlocked.`, 'success')
+    if (upgrade(p)) toast(p === 'free' ? 'Downgraded to Free.' : `You're on ${p}. Everything unlocked.`, 'success')
   }
 
   const saving = (p: { monthly: number; annual: number }) => p.monthly * 12 - p.annual

@@ -99,7 +99,14 @@ check('trend credits exhaust with 402', drained.status === 402 && drained.json.e
 const freeExport = await call('POST', '/v1/jobs', { token, body: { type: 'product_export', input: { title: 'Free Guide' } } })
 check('free product export blocked with 402', freeExport.status === 402 && freeExport.json.error === 'insufficient_credits', `status ${freeExport.status}`)
 
-const upgraded = await call('POST', '/v1/me/plan', { token, body: { plan: 'pro' } })
+// Privilege model (owner decision): plans are admin-granted only. A regular
+// user cannot self-upgrade; the seeded owner (victor@) is admin and grants via
+// /v1/admin/users/:id/plan.
+const selfUp = await call('POST', '/v1/me/plan', { token, body: { plan: 'ultimate' } })
+check('non-admin self-upgrade blocked 403', selfUp.status === 403 && selfUp.json.error === 'admin_required', `status ${selfUp.status}`)
+const adminLogin = await call('POST', '/v1/auth/login', { body: { email: 'victor@example.com', password: 'demo1234' } })
+check('owner admin login', adminLogin.status === 200 && adminLogin.json.user?.role === 'admin', `role=${adminLogin.json.user?.role}`)
+const upgraded = await call('POST', `/v1/admin/users/${reg.json.user.id}/plan`, { token: adminLogin.json.token, body: { plan: 'pro' } })
 check('plan switch to pro raises balances', upgraded.json.user?.usage?.videosLeft >= 80, `videosLeft=${upgraded.json.user?.usage?.videosLeft}`)
 
 // Pro product export (Hero 3): granted 25, charged 1, completes packaging.
@@ -113,7 +120,7 @@ check('product credit charged in ledger (50 -> 49)', prodUsage.user?.usage?.prod
 // Autopilot entitlement + lifecycle (Hero 4): Pro blocked, Premium publishes when due.
 const schedBlocked = await call('POST', '/v1/autopilot/schedules', { token, body: { title: 'Smoke publish', platform: 'youtube', scheduledAt: Date.now() + 60000 } })
 check('non-premium schedule blocked with 403', schedBlocked.status === 403 && schedBlocked.json.error === 'plan_required', `status ${schedBlocked.status}`)
-const toPremium = await call('POST', '/v1/me/plan', { token, body: { plan: 'premium' } })
+const toPremium = await call('POST', `/v1/admin/users/${reg.json.user.id}/plan`, { token: adminLogin.json.token, body: { plan: 'premium' } })
 check('premium plan applied', toPremium.json.user?.plan === 'premium')
 const sched = await call('POST', '/v1/autopilot/schedules', { token, body: { title: 'Smoke publish', platform: 'youtube', scheduledAt: Date.now() + 60000, payload: { hook: 'test hook' } } })
 check('premium schedule created', sched.status === 201 && sched.json.schedule?.status === 'scheduled', `status ${sched.status}`)
