@@ -145,10 +145,10 @@ function adjust(userId, kind, delta, reason, refType = null, refId = null) {
 }
 
 function grantFreePlan(userId) {
-  adjust(userId, 'video', 6, 'free_plan_grant')
-  adjust(userId, 'coach', 20, 'free_plan_grant')
-  adjust(userId, 'trend', 10, 'free_plan_grant')
-  adjust(userId, 'website', 3, 'free_plan_grant')
+  adjust(userId, 'video', 12, 'free_plan_grant')
+  adjust(userId, 'coach', 40, 'free_plan_grant')
+  adjust(userId, 'trend', 20, 'free_plan_grant')
+  adjust(userId, 'website', 6, 'free_plan_grant')
 }
 
 function createUser(name, email, password) {
@@ -416,7 +416,7 @@ const server = createServer(async (req, res) => {
       withTransaction(() => {
         db.prepare('UPDATE users SET plan = ? WHERE id = ?').run(plan, me.id)
         if (plan !== 'free') {
-          const grants = { video: 40, coach: 500, image: 50, product: 25 }
+          const grants = { video: 80, coach: 1000, image: 100, product: 50 }
           for (const [kind, floor] of Object.entries(grants)) {
             const col = BALANCE_COLUMN[kind]
             const cur = db.prepare(`SELECT ${col} bal FROM users WHERE id = ?`).get(me.id).bal

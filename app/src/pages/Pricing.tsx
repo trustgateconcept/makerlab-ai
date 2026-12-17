@@ -24,22 +24,22 @@ const outcomes: Record<Plan, { headline: string; best: string }> = {
 const nextTier: Record<Plan, Plan> = { free: 'pro', pro: 'premium', premium: 'ultimate', ultimate: 'ultimate' }
 
 const keepOnFree = [
-  '6 videos — one of every format',
-  '10 Trend Finder searches a month',
-  '20 AI Coach credits a month',
-  '3 Website Maker builds',
+  '12 videos — two of every format',
+  '20 Trend Finder searches a month',
+  '40 AI Coach credits a month',
+  '6 Website Maker builds',
   'Full Prompt Maker and Store Finder',
   'No card, no trial clock',
 ]
 
 const comparison: { label: string; icon: typeof Video; values: [string, string, string, string] }[] = [
-  { label: 'Video minutes / month', icon: Video, values: ['6 videos', '40 min', '80 min', '160 min'] },
+  { label: 'Video minutes / month', icon: Video, values: ['12 videos', '80 min', '160 min', '320 min'] },
   { label: 'Max resolution', icon: Layers, values: ['720p', '1080p', '1080p', '4K'] },
   { label: 'Watermark', icon: Minus, values: ['Yes', 'Removed', 'Removed', 'Removed'] },
-  { label: 'AI images / month', icon: ImageIcon, values: ['—', '50', '150', '400'] },
+  { label: 'AI images / month', icon: ImageIcon, values: ['—', '100', '300', '800'] },
   { label: 'Digital product export', icon: BookOpen, values: ['Locked', 'PDF + ePub', 'PDF + ePub', 'All formats'] },
   { label: 'Faceless research', icon: Sparkles, values: ['Limited', 'Full suite', 'Full suite', 'Full suite + API'] },
-  { label: 'AI Coach', icon: Bot, values: ['20 credits', '200 credits', '500 credits', 'Unlimited'] },
+  { label: 'AI Coach', icon: Bot, values: ['40 credits', '400 credits', '1000 credits', 'Unlimited'] },
   { label: 'Autopilot publishing', icon: Play, values: ['—', '—', 'Included', 'Included'] },
   { label: 'Seats', icon: Users, values: ['1', '1', '3', '10'] },
 ]

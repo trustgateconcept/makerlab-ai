@@ -72,7 +72,7 @@ export const defaultConfig: AppConfig = {
     supportEmail: 'support@makerlab.ai',
     accent: '#6d4af5',
   },
-  limits: { videos: 6, coachCredits: 20, trendSearches: 10, websiteBuilds: 3, products: 0 },
+  limits: { videos: 12, coachCredits: 40, trendSearches: 20, websiteBuilds: 6, products: 0 },
   prices: {
     free: { monthly: 0, annual: 0 },
     pro: { monthly: 44, annual: 249 },

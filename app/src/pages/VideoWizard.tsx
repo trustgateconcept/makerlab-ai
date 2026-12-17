@@ -420,7 +420,7 @@ export default function VideoWizard() {
           {user?.plan === 'free' && (
             <Card className="bg-gradient-to-br from-brand-soft to-white p-5">
               <div className="flex items-center gap-2 text-[0.8125rem] font-bold"><Sparkles className="size-4 text-brand" />Free plan</div>
-              <p className="mt-1 text-xs text-muted">You have {usage.videosLeft} of {config.limits.videos} free videos left. Pro adds 40 minutes a month, HD and no watermark.</p>
+              <p className="mt-1 text-xs text-muted">You have {usage.videosLeft} of {config.limits.videos} free videos left. Pro adds 80 minutes a month, HD and no watermark.</p>
               <Button size="sm" className="mt-3" onClick={() => setUpgrade(true)}>See plans</Button>
             </Card>
           )}

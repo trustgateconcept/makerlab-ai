@@ -53,7 +53,7 @@ check('unauthenticated /v1/me is 401', unauth.status === 401)
 const reg = await call('POST', '/v1/auth/register', { body: { name: 'Smoke Tester', email, password: 'smoke-pass-123' } })
 check('register creates account', reg.status === 201 && !!reg.json.token, `status ${reg.status}`)
 const token = reg.json.token
-check('free grant: 6 videos / 20 coach credits', reg.json.user?.usage?.videosLeft === 6 && reg.json.user?.usage?.coachCredits === 20)
+check('free grant: 12 videos / 40 coach credits', reg.json.user?.usage?.videosLeft === 12 && reg.json.user?.usage?.coachCredits === 40)
 
 const dup = await call('POST', '/v1/auth/register', { body: { name: 'Dup', email, password: 'smoke-pass-123' } })
 check('duplicate email rejected (409)', dup.status === 409)
@@ -71,7 +71,7 @@ const job = await call('POST', '/v1/jobs', { token, body: { type: 'video_render'
 check('video job queued', job.status === 201 && job.json.job?.status === 'queued', `status ${job.status}`)
 
 const before = (await call('GET', '/v1/me/usage', { token })).json
-check('job charge deducted server-side (6 -> 5)', before.user?.usage?.videosLeft === 5, `videosLeft=${before.user?.usage?.videosLeft}`)
+check('job charge deducted server-side (12 -> 11)', before.user?.usage?.videosLeft === 11, `videosLeft=${before.user?.usage?.videosLeft}`)
 check('ledger records the charge', before.ledger?.some(l => l.reason === 'job_charge' && l.delta === -1))
 
 const done = await pollJob(token, job.json.job.id)
@@ -81,16 +81,16 @@ const failJob = await call('POST', '/v1/jobs', { token, body: { type: 'video_ren
 const failed = await pollJob(token, failJob.json.job.id)
 check('failing job ends failed', failed.status === 'failed', `status=${failed.status}`)
 const after = (await call('GET', '/v1/me/usage', { token })).json
-check('failure refunds the credit (charge -1 then refund +1, net still 5)', after.user?.usage?.videosLeft === 5, `videosLeft=${after.user?.usage?.videosLeft}`)
+check('failure refunds the credit (charge -1 then refund +1, net still 11)', after.user?.usage?.videosLeft === 11, `videosLeft=${after.user?.usage?.videosLeft}`)
 check('ledger records refund', after.ledger?.some(l => l.reason === 'job_refund' && l.delta === 1))
 
 // Server-metered trend spend (Hero 1): charge, ledger row, drain to 402.
 const spend1 = await call('POST', '/v1/me/spend', { token, body: { kind: 'trend', amount: 1 } })
-check('trend spend accepted (10 -> 9)', spend1.status === 200 && spend1.json.user?.usage?.trendSearches === 9, `trendSearches=${spend1.json.user?.usage?.trendSearches}`)
+check('trend spend accepted (20 -> 19)', spend1.status === 200 && spend1.json.user?.usage?.trendSearches === 19, `trendSearches=${spend1.json.user?.usage?.trendSearches}`)
 const spendLedger = (await call('GET', '/v1/me/usage', { token })).json
 check('spend recorded in ledger', spendLedger.ledger?.some(l => l.reason === 'spend_trend' && l.delta === -1 && l.kind === 'trend'))
 let drained = spend1
-for (let i = 0; i < 12 && drained.status === 200; i++) {
+for (let i = 0; i < 30 && drained.status === 200; i++) {
   drained = await call('POST', '/v1/me/spend', { token, body: { kind: 'trend', amount: 1 } })
 }
 check('trend credits exhaust with 402', drained.status === 402 && drained.json.error === 'insufficient_credits', `status ${drained.status}`)
@@ -100,7 +100,7 @@ const freeExport = await call('POST', '/v1/jobs', { token, body: { type: 'produc
 check('free product export blocked with 402', freeExport.status === 402 && freeExport.json.error === 'insufficient_credits', `status ${freeExport.status}`)
 
 const upgraded = await call('POST', '/v1/me/plan', { token, body: { plan: 'pro' } })
-check('plan switch to pro raises balances', upgraded.json.user?.usage?.videosLeft >= 40, `videosLeft=${upgraded.json.user?.usage?.videosLeft}`)
+check('plan switch to pro raises balances', upgraded.json.user?.usage?.videosLeft >= 80, `videosLeft=${upgraded.json.user?.usage?.videosLeft}`)
 
 // Pro product export (Hero 3): granted 25, charged 1, completes packaging.
 const prodJob = await call('POST', '/v1/jobs', { token, body: { type: 'product_export', input: { title: 'Smoke Guide', kind: 'Ebook', format: 'pdf', chapters: 7 } } })
@@ -108,7 +108,7 @@ check('product export job queued on pro', prodJob.status === 201 && prodJob.json
 const prodDone = await pollJob(token, prodJob.json.job.id)
 check('product job completes through packaging', prodDone.status === 'done' && prodDone.stage === 'done', `stage=${prodDone.stage}`)
 const prodUsage = (await call('GET', '/v1/me/usage', { token })).json
-check('product credit charged in ledger (25 -> 24)', prodUsage.user?.usage?.productsLeft === 24 && prodUsage.ledger?.some(l => l.reason === 'job_charge' && l.kind === 'product' && l.delta === -1), `productsLeft=${prodUsage.user?.usage?.productsLeft}`)
+check('product credit charged in ledger (50 -> 49)', prodUsage.user?.usage?.productsLeft === 49 && prodUsage.ledger?.some(l => l.reason === 'job_charge' && l.kind === 'product' && l.delta === -1), `productsLeft=${prodUsage.user?.usage?.productsLeft}`)
 
 // Autopilot entitlement + lifecycle (Hero 4): Pro blocked, Premium publishes when due.
 const schedBlocked = await call('POST', '/v1/autopilot/schedules', { token, body: { title: 'Smoke publish', platform: 'youtube', scheduledAt: Date.now() + 60000 } })

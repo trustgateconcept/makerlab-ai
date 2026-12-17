@@ -101,7 +101,7 @@ It uses your installed Edge (`channel: 'msedge'`) so no browser download is need
 
 ## Gating model
 
-- **Free** — 6 videos (one per format), 10 trend searches, 20 coach credits, 3 website builds; Image Maker and Product Maker locked behind an upgrade modal.
+- **Free** — 12 videos (two per format), 20 trend searches, 40 coach credits, 6 website builds; product export is the paywall (Pro+), and Image Maker is locked behind an upgrade modal.
 - **Pro / Premium / Ultimate** — switching plans in Pricing (or the upgrade modal) unlocks the gated tools and raises counters.
 
 State (user, plan, usage, history) persists in `localStorage` under `makerlab-state-v1`.

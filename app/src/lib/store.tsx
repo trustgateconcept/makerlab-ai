@@ -200,10 +200,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (plan !== 'free') {
         setUsage(u => ({
           ...u,
-          videosLeft: Math.max(u.videosLeft, 40),
-          coachCredits: Math.max(u.coachCredits, 500),
-          images: Math.max(u.images, 50),
-          productsLeft: Math.max(u.productsLeft, 25),
+          videosLeft: Math.max(u.videosLeft, 80),
+          coachCredits: Math.max(u.coachCredits, 1000),
+          images: Math.max(u.images, 100),
+          productsLeft: Math.max(u.productsLeft, 50),
         }))
       }
       // When signed in against the API, the server record is authoritative.

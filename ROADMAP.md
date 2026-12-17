@@ -120,8 +120,8 @@ that persona together with the owner.
 
 | Tier | Job to be done | What they get |
 |---|---|---|
-| **Free** | Prove it works | 6 videos (one per format), watermark, 720p, 10 research searches, 20 coach credits, 3 product outlines **without export** |
-| **Pro** $44 / $249yr | First real channel + first product | 40 render min, 1080p, no watermark, 50 images, PDF/ePub export, full research suite |
+| **Free** | Prove it works | 12 videos (two per format), watermark, 720p, 20 research searches, 40 coach credits, unlimited outlines **without export** |
+| **Pro** $44 / $249yr | First real channel + first product | 80 render min, 1080p, no watermark, 100 images, PDF/ePub export, full research suite |
 | **Premium** $79 / $479yr | Publish without touching it | Autopilot + YouTube connect, avatars, whiteboard, priority queue, brand kit, 3 seats |
 | **Ultimate** $149 / $899yr | Agency output | Team seats (10), 4K, API/MCP access, commercial licence, highest concurrency, support |
 

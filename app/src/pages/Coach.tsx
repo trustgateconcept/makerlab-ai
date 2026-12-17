@@ -116,7 +116,7 @@ export default function Coach() {
           {user?.plan === 'free' && (
             <Card className="bg-gradient-to-br from-brand-soft to-white p-4">
               <div className="flex items-center gap-1.5 text-xs font-semibold"><Lock className="size-3.5 text-brand" />Pro unlock</div>
-              <p className="mt-1 text-xs leading-relaxed text-muted">Pro adds 500 credits a month and the deep model for longer, structured answers.</p>
+              <p className="mt-1 text-xs leading-relaxed text-muted">Pro adds 1000 credits a month and the deep model for longer, structured answers.</p>
             </Card>
           )}
         </div>

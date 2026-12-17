@@ -167,11 +167,11 @@ export const seedHistory: HistoryItem[] = [
 export const planCatalog: { id: Plan; name: string; monthly: number; annual: number; tagline: string; features: string[]; accent: string }[] = [
   {
     id: 'free', name: 'Free', monthly: 0, annual: 0, tagline: 'Research your niche and try every video type, free forever', accent: 'from-slate-500 to-slate-700',
-    features: ['6 free videos, one of each type', 'Up to 8-minute long form, Shorts up to 60s', '3,400+ channels in Faceless Finder', '10 Trend Finder searches a month', '20 AI Coach credits a month', 'Prompt Maker, Store Finder, limited research', '3 free sites from the Website Maker'],
+    features: ['12 free videos, two of every format', 'Up to 8-minute long form, Shorts up to 60s', '3,400+ channels in Faceless Finder', '20 Trend Finder searches a month', '40 AI Coach credits a month', 'Prompt Maker, Store Finder, limited research', '6 free sites from the Website Maker'],
   },
   {
     id: 'pro', name: 'Pro', monthly: 44, annual: 249, tagline: 'Your first faceless channel, plus the full Digital Product Suite', accent: 'from-violet-500 to-indigo-600',
-    features: ['40 video minutes a month', '1080p HD quality', '50 AI images a month + Image Maker', 'Digital product makers unlocked', '3D Animated films up to 10 min', 'Full research suite'],
+    features: ['80 video minutes a month', '1080p HD quality', '100 AI images a month + Image Maker', 'Digital product makers unlocked', '3D Animated films up to 10 min', 'Full research suite'],
   },
   {
     id: 'premium', name: 'Premium', monthly: 79, annual: 479, tagline: 'Automate publishing with Autopilot and AI avatars', accent: 'from-fuchsia-500 to-purple-600',

@@ -198,8 +198,9 @@ one. Persisting it server-side is part of the deferred ownership program.
 
 Balance invariant: `users.*_left/credits` columns and ledger rows are written
 in **one transaction** (`adjust()` in `server/index.mjs`), so they cannot drift.
-Free grant on register: 6 videos, 20 coach credits, 10 trend searches, 3 website
-builds. Plan upgrade floors (demo endpoint): 40 videos, 500 coach, 50 images.
+Free grant on register: 12 videos, 40 coach credits, 20 trend searches, 6 website
+builds, 0 product exports (paywall at export). Paid-plan floors (demo endpoint):
+80 videos, 1000 coach, 100 images, 50 product exports. (Doubled 17 Dec 2026.)
 
 ---
 
@@ -320,7 +321,7 @@ reverse-proxy `/v1` to the API or set `VITE_API_URL`. Back up `makerlab.db`
 
 ## 10. Verification ledger (evidence, Dec 2026)
 
-- `npm run test:api` → **30/30 PASS** (health, 401 unauth, register 201, Free grant 6/20, duplicate 409, wrong-password 401, login, project create, job queued, server charge 6→5, ledger charge row, job done at 100%, `__FAIL__` job failed, refund nets balance back, trend spend 10→9 + ledger row + drain→402, free product export 402, Pro grant ≥40, pro product export done 25→24, non-premium schedule 403, premium schedule→cancelled, due schedule auto-published, project list)
+- `npm run test:api` → **30/30 PASS** (health, 401 unauth, register 201, Free grant 12/40, duplicate 409, wrong-password 401, login, project create, job queued, server charge 12→11, ledger charge row, job done at 100%, `__FAIL__` job failed, refund nets balance back, trend spend 20→19 + ledger row + drain→402, free product export 402, Pro grant ≥80, pro product export done 50→49, non-premium schedule 403, premium schedule→cancelled, due schedule auto-published, project list)
 - Browser E2E (dev server + API): API login as Victor → password field present, token stored, sidebar shows server balances → wizard completed → job `done/100%`, ledger `job_charge −1` balance_after 5, UI re-synced to 5, zero console errors
 - `npm run build` → clean (tsc + Vite; only the known chunk-size advisory)
 - `npm run lint` → clean except pre-existing Fast-Refresh advisory in `ui.tsx`
