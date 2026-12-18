@@ -1,7 +1,7 @@
 # Fly.io configuration — primary production target (see DEPLOY.md).
 # If the app name below is taken, create a unique one and update `app =`.
 app = "nichepilotlab"
-primary_region = "ams"
+primary_region = "fra"
 
 [build]
   dockerfile = "Dockerfile"
