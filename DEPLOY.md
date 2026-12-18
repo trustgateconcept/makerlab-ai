@@ -34,9 +34,16 @@ fly deploy -a nichepilotlab      # builds ./Dockerfile, ships it, health-checks 
 ```
 
 Verify: `https://nichepilotlab.fly.dev/v1/health` → `{ok:true,...}`, then open
-`https://nichepilotlab.fly.dev/` and sign in with the seeded demo user
-(`victor@example.com / demo1234` — disable seeding for real users with
-`fly secrets set SEED_DEMO=0`).
+`https://nichepilotlab.fly.dev/` and sign in with the seeded owner account
+(`victor@example.com` + the `SEED_PASSWORD` secret below — never the local
+`demo1234` default on a public deployment).
+
+Before the first deploy, set the owner seed password as a secret (choose a
+strong value yourself; do not paste it in chat):
+
+```powershell
+fly secrets set SEED_PASSWORD=<your-strong-password> -a nichepilotlab
+```
 
 ### Attach the custom domain (5 minutes, after the deploy verifies)
 

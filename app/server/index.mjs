@@ -218,10 +218,13 @@ function withTransaction(fn) {
   catch (e) { db.exec('ROLLBACK'); throw e }
 }
 
-// Seeded local demo account (disable with SEED_DEMO=0). Password: demo1234
+// Seeded owner account (disable with SEED_DEMO=0). Password comes from
+// SEED_PASSWORD when set (production deploys must set a strong secret);
+// local dev defaults to demo1234.
 if (process.env.SEED_DEMO !== '0' && !db.prepare("SELECT id FROM users WHERE email = 'victor@example.com'").get()) {
-  const id = createUser('Victor', 'victor@example.com', 'demo1234', 'admin')
-  console.log(`[seed] demo account victor@example.com / demo1234 (${id})`)
+  const seedPassword = process.env.SEED_PASSWORD || 'demo1234'
+  const id = createUser('Victor', 'victor@example.com', seedPassword, 'admin')
+  console.log(`[seed] owner account victor@example.com created (${id})${process.env.SEED_PASSWORD ? '' : ' password: demo1234'}`)
 }
 
 // ---- job worker: advances queued jobs one stage per tick ------------------
