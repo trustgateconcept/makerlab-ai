@@ -1,4 +1,4 @@
-# MakerLab AI — independent clone of an observed SaaS feature set
+# NichePilot Lab — independent clone of an observed SaaS feature set
 
 A working rebuild of the product surface mapped in [`recon/FEATURES.md`](recon/FEATURES.md),
 now with a real Phase-1 backend (see [`app/BACKEND.md`](app/BACKEND.md) and the full
@@ -19,7 +19,7 @@ Open http://localhost:5173 (or the port Vite prints). With the API server runnin
 account: seeded demo user `victor@example.com / demo1234`, or any new email registers on first sign-in.
 Without the server, the app runs in local demo mode exactly as before. Verify the API with `npm run test:api`.
 
-**Live demo:** https://trustgateconcept.github.io/makerlab-ai/ — GitHub Pages, auto-deployed from `main` on every push (`.github/workflows/pages.yml`). Runs in local demo mode (no backend); use the local stack above for real accounts/credits/jobs.
+**Live demo:** https://trustgateconcept.github.io/makerlab-ai/ — GitHub Pages, auto-deployed from `main` on every push (`.github/workflows/pages.yml`). Runs in local demo mode (no backend); use the local stack above for real accounts/credits/jobs. **Custom domains purchased:** `nichepilotlab.com` (primary — wired to the Fly API deploy, see `DEPLOY.md`) and `getnichepilotlab.pro` (campaign redirect to the .com).
 
 Production build: `npm run build` then `npm run preview`.
 

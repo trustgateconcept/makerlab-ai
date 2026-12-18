@@ -156,9 +156,9 @@ export default function Autopilot() {
     <div>
       <PageHeader
         eyebrow="Automate"
-        title="Autopilot"
+        title="AutoPilot"
         sub="Give it a finished video and a time slot. Autopilot publishes it for you — on the server queue, at the moment the algorithm is kindest."
-        right={<Badge tone={locked ? 'amber' : 'brand'}><Sparkles className="size-3" />{locked ? 'Premium feature' : 'Autopilot active'}</Badge>}
+        right={<Badge tone={locked ? 'amber' : 'brand'}><Sparkles className="size-3" />{locked ? 'Premium feature' : 'AutoPilot active'}</Badge>}
       />
 
       {locked ? (

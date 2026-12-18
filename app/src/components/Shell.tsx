@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react'
 import {
   Video, Image, Search, TrendingUp, Store, FlaskConical, Megaphone, Sparkles,
   ShoppingBag, Bot, BookOpen, Settings, History, CircleHelp, LogOut, ChevronLeft,
-  Menu, Zap, LayoutDashboard, Wand2, X, CheckCircle2, Info, AlertTriangle, SlidersHorizontal,
+  Menu, Zap, LayoutDashboard, Wand2, X, CheckCircle2, Info, AlertTriangle, SlidersHorizontal, Globe2,
 } from 'lucide-react'
 import { cn } from './ui'
 import { useApp } from '../lib/store'
@@ -11,7 +11,7 @@ import { flagOf } from '../lib/config'
 
 const nav = [
   // Mantra order: Research a niche → Create a product or offer → Run on Autopilot.
-  { group: 'Research', items: [
+  { group: 'NicheFinder', items: [
     { to: '/trend-finder', label: 'Trend Finder', icon: TrendingUp },
     { to: '/faceless-finder', label: 'Faceless Finder', icon: Search },
     { to: '/store-finder', label: 'Store Finder', icon: Store },
@@ -24,9 +24,10 @@ const nav = [
     { to: '/image-maker', label: 'Image Maker', icon: Image },
     { to: '/product-suite', label: 'Digital Product Suite', icon: ShoppingBag },
     { to: '/prompt-maker', label: 'Prompt Maker', icon: Wand2 },
+    { to: '/website-maker', label: 'LaunchPilot', icon: Globe2 },
   ]},
   { group: 'Run on Autopilot', items: [
-    { to: '/autopilot', label: 'Autopilot', icon: Sparkles, badge: 'NEW' },
+    { to: '/autopilot', label: 'AutoPilot', icon: Sparkles, badge: 'NEW' },
     { to: '/coach', label: 'AI Coach', icon: Bot },
     { to: '/tutorial', label: 'Tutorial', icon: BookOpen },
   ]},
@@ -43,7 +44,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const showUpgrade = user?.plan === 'free'
   const pageFlag = flagOf(config.flags, loc.pathname)
 
-  // "MakerLab AI" → "MakerLab" in ink, "AI" in the brand colour.
+  // "NichePilot Lab" → "NichePilot" in ink, "Lab" in the brand colour.
   const parts = config.brand.name.trim().split(/\s+/)
   const lastWord = parts.length > 1 ? parts.pop()! : ''
   const firstWords = parts.join(' ')

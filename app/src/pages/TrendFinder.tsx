@@ -63,8 +63,8 @@ export default function TrendFinder() {
   return (
     <div>
       <PageHeader
-        eyebrow="Research"
-        title="Trend Finder"
+        eyebrow="NicheFinder"
+        title="NicheFinder"
         sub="Find niches actually worth promoting. Type any topic — see search momentum, saturation, and the offers affiliates monetise with."
         right={<Badge tone="brand"><Flame className="size-3" />{user?.plan === 'free' ? `${usage.trendSearches} searches left` : 'Unlimited'}</Badge>}
       />

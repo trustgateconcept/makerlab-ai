@@ -42,8 +42,8 @@ const guides = [
     id: 'products', title: 'Make and sell a digital product', icon: ShoppingBag, minutes: 5,
     body: [
       'Start with an outcome, not a format: “a 30-day reset” beats “a 20-page PDF”.',
-      'Product Maker gives you chapters, page counts and an editor to refine each section.',
-      'Website Maker turns the product into a Shopify theme — sections, copy, imagery and colour.',
+      'ProductBuilder gives you chapters, page counts and an editor to refine each section.',
+      'LaunchPilot turns the product into a Shopify theme — sections, copy, imagery and colour.',
       'Price the smallest sellable version at $17–$27 and validate before expanding.',
     ],
   },

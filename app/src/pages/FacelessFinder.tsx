@@ -42,7 +42,7 @@ export default function FacelessFinder() {
   return (
     <div>
       <PageHeader
-        eyebrow="Research"
+        eyebrow="NicheFinder"
         title="Faceless Finder"
         sub="Discover faceless, AI-generated channels worth copying. Every channel is scored for affiliate fit — who sells, who promotes, and what is copyable."
         right={<Badge tone="brand"><Users className="size-3" />{channels.length} channels in sample data</Badge>}

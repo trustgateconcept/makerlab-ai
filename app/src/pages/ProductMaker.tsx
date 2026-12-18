@@ -95,7 +95,7 @@ export default function ProductMaker() {
     <div>
       <PageHeader
         eyebrow="Create"
-        title="Product Maker"
+        title="ProductBuilder"
         sub="Turn one idea into a finished ebook, planner, spreadsheet, journal or workbook — outline, chapters and export."
         right={<Badge tone={locked ? 'amber' : 'brand'}>{locked ? `Export is Pro · ${usage.productsLeft} credits` : `${kind} draft`}</Badge>}
         />

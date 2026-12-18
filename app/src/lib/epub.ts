@@ -112,7 +112,7 @@ export function buildEpub(title: string, kind: string, subtitle: string, section
     title: s.heading,
     data: enc.encode(xhtml(s.heading, `<h1>${escXml(s.heading)}</h1><p>${escXml(s.body)}</p>`)),
   }))
-  const titlePage = enc.encode(xhtml(title, `<h1>${escXml(title)}</h1><p>${escXml(subtitle)}</p><p><em>${escXml(kind)} — made with MakerLab AI</em></p>`))
+  const titlePage = enc.encode(xhtml(title, `<h1>${escXml(title)}</h1><p>${escXml(subtitle)}</p><p><em>${escXml(kind)} — made with NichePilot Lab</em></p>`))
   const nav = enc.encode(xhtml('Contents',
     `<h1>Contents</h1><nav epub:type="toc" xmlns:epub="http://www.idpf.org/2007/ops"><ol>` +
     `<li><a href="title.xhtml">${escXml(title)}</a></li>` +
@@ -125,7 +125,7 @@ export function buildEpub(title: string, kind: string, subtitle: string, section
     `</navMap></ncx>`)
   const opf = enc.encode(
     `<?xml version="1.0" encoding="utf-8"?>\n<package xmlns="http://www.idpf.org/2007/opf" unique-identifier="bookid" version="3.0">` +
-    `<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="bookid">urn:uuid:${id}</dc:identifier><dc:title>${escXml(title)}</dc:title><dc:creator>MakerLab AI</dc:creator><dc:language>en</dc:language><meta property="dcterms:modified">${modified}</meta></metadata>` +
+    `<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="bookid">urn:uuid:${id}</dc:identifier><dc:title>${escXml(title)}</dc:title><dc:creator>NichePilot Lab</dc:creator><dc:language>en</dc:language><meta property="dcterms:modified">${modified}</meta></metadata>` +
     `<manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/><item id="title" href="title.xhtml" media-type="application/xhtml+xml"/>` +
     chapters.map((c, i) => `<item id="ch-${i + 1}" href="${c.file}" media-type="application/xhtml+xml"/>`).join('') +
     `</manifest><spine toc="ncx"><itemref idref="title"/>` +

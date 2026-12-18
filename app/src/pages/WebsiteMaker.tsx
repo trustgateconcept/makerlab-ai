@@ -51,7 +51,7 @@ export default function WebsiteMaker() {
     <div>
       <PageHeader
         eyebrow="Create"
-        title="Website Maker"
+        title="LaunchPilot"
         sub="Tell us what you sell. The AI builds a complete Shopify theme — sections, copy, imagery and colour scheme — ready to upload."
         right={<Badge tone={user?.plan === 'free' ? 'amber' : 'brand'}>{user?.plan === 'free' ? `${usage.websiteBuilds} free builds left` : 'Unlimited builds'}</Badge>}
       />

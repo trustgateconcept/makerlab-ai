@@ -1,4 +1,4 @@
-# MakerLab AI — Build Playbook
+# NichePilot Lab — Build Playbook
 
 What has been built, how the pipelines connect, how to run and extend every part,
 and — honestly — what is real versus simulated. Companion docs: `README.md`
@@ -387,6 +387,12 @@ first real generation stage (TTS or images) inside the existing job contract.
   Autopilot" — short form **Research · Create · Run on Autopilot** (brand tagline, browser title,
   login headline, dashboard sub). Sidebar groups are ordered to match: Research → Create → Run on
   Autopilot. Saved configs carrying the old tagline migrate automatically in `mergeConfig`.
+- **Rebrand to NichePilot Lab (owner decision, Dec 2026):** domains `nichepilotlab.com` (primary)
+  and `getnichepilotlab.pro` (redirect) purchased. Brand is now **NichePilot Lab — The AI Business
+  Creation Engine**; product modules align to the image: **NicheFinder** (market/opportunity research —
+  Trend Finder + Faceless Finder + sidebar group), **ProductBuilder** (Product Maker), **LaunchPilot**
+  (Website Maker), **AutoPilot** (Autopilot page). Routes/URLs unchanged; saved brand configs migrate
+  in `mergeConfig`. Deploy target renamed to Fly app `nichepilotlab` (see `DEPLOY.md`).
 - **Plan privilege is owner-granted only** (owner decision, final-deployment rule): server
   `/v1/me/plan` requires the `admin` role (seeded owner account); anyone else's plan is changed via
   `/v1/admin/users/:id/plan`, audited as `admin.plan_granted`. Client-side, self-upgrade is a no-op on

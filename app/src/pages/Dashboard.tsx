@@ -8,8 +8,8 @@ import { Badge, Button, Card, GradientArt, PageHeader, Stat } from '../component
 
 const tiles = [
   { to: '/image-maker', icon: Image, title: 'Image Maker', sub: 'Thumbnails, channel art and characters', tone: 'from-sky-500/15 to-blue-500/5' },
-  { to: '/product-suite', icon: ShoppingBag, title: 'Product Maker', sub: 'Ebooks, planners and spreadsheets', tone: 'from-emerald-500/15 to-teal-500/5' },
-  { to: '/website-maker', icon: Globe2, title: 'Website Maker', sub: 'A landing page to sell what you make', tone: 'from-amber-500/15 to-orange-500/5' },
+  { to: '/product-suite', icon: ShoppingBag, title: 'ProductBuilder', sub: 'Ebooks, planners and spreadsheets', tone: 'from-emerald-500/15 to-teal-500/5' },
+  { to: '/website-maker', icon: Globe2, title: 'LaunchPilot', sub: 'A landing page to sell what you make', tone: 'from-amber-500/15 to-orange-500/5' },
   { to: '/history', icon: MessagesSquare, title: 'Chat History', sub: 'Pick up a recent conversation', tone: 'from-violet-500/15 to-purple-500/5' },
   { to: '/prompt-maker', icon: Wand2, title: 'Prompt tools', sub: 'For ChatGPT, Claude, Gemini and more', tone: 'from-fuchsia-500/15 to-pink-500/5' },
 ]

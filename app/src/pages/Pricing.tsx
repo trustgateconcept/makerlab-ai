@@ -27,7 +27,7 @@ const keepOnFree = [
   '12 videos — two of every format',
   '20 Trend Finder searches a month',
   '40 AI Coach credits a month',
-  '6 Website Maker builds',
+  '6 LaunchPilot builds',
   'Full Prompt Maker and Store Finder',
   'No card, no trial clock',
 ]

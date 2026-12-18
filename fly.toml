@@ -1,6 +1,6 @@
 # Fly.io configuration — primary production target (see DEPLOY.md).
 # If the app name below is taken, create a unique one and update `app =`.
-app = "makerlab-ai"
+app = "nichepilotlab"
 primary_region = "ams"
 
 [build]
@@ -12,7 +12,7 @@ primary_region = "ams"
   SEED_DEMO = "1"
 
 [[mounts]]
-  source = "makerlab_data"
+  source = "nichepilotlab_data"
   destination = "/data"
 
 [http_service]

@@ -67,9 +67,9 @@ export const toolNames: Record<ToolId, string> = {
 
 export const defaultConfig: AppConfig = {
   brand: {
-    name: 'MakerLab AI',
-    tagline: 'Research · Create · Run on Autopilot',
-    supportEmail: 'support@makerlab.ai',
+    name: 'NichePilot Lab',
+    tagline: 'The AI Business Creation Engine',
+    supportEmail: 'support@nichepilotlab.com',
     accent: '#6d4af5',
   },
   limits: { videos: 12, coachCredits: 40, trendSearches: 20, websiteBuilds: 6, products: 0 },
@@ -99,8 +99,13 @@ export const defaultConfig: AppConfig = {
 export function mergeConfig(saved?: Partial<AppConfig> | null): AppConfig {
   const c = saved ?? {}
   const brand = { ...defaultConfig.brand, ...c.brand }
-  // Mantra migration: saves carrying the pre-2026 tagline pick up the new one.
-  if (c.brand?.tagline === 'Create · Research · Automate') brand.tagline = defaultConfig.brand.tagline
+  // Brand migration: saves carrying the MakerLab AI identity (old name or
+  // old taglines) pick up the current NichePilot Lab brand.
+  if (c.brand?.name === 'MakerLab AI' || c.brand?.tagline === 'Create · Research · Automate' || c.brand?.tagline === 'Research · Create · Run on Autopilot') {
+    brand.name = defaultConfig.brand.name
+    brand.tagline = defaultConfig.brand.tagline
+    if (c.brand?.supportEmail === 'support@makerlab.ai') brand.supportEmail = defaultConfig.brand.supportEmail
+  }
   return {
     brand,
     limits: { ...defaultConfig.limits, ...c.limits },

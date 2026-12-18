@@ -47,7 +47,7 @@ type Placed = Line & { y: number }
 export function buildPdf(title: string, kind: string, subtitle: string, sections: DocSection[]): Blob {
   const lines: Line[] = [
     { text: title, font: 'F2', size: 24, gapBefore: 0 },
-    { text: `${kind} - made with MakerLab AI`, font: 'F1', size: 11, gapBefore: 8 },
+    { text: `${kind} - made with NichePilot Lab`, font: 'F1', size: 11, gapBefore: 8 },
   ]
   if (subtitle) lines.push({ text: subtitle, font: 'F1', size: 11, gapBefore: 4 })
   lines.push({ text: '', font: 'F1', size: 11, gapBefore: 20 })

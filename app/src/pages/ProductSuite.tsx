@@ -4,8 +4,8 @@ import { Badge, Button, Card, PageHeader } from '../components/ui'
 import { useApp } from '../lib/store'
 
 const cards = [
-  { to: '/product-maker', icon: BookOpen, title: 'Product Maker', sub: 'Turn an idea into a finished ebook, planner or spreadsheet with AI, ready to sell.', cta: 'Make a product', tone: 'from-emerald-500/15 to-teal-500/5' },
-  { to: '/website-maker', icon: Globe2, title: 'Website Maker', sub: 'Generate a complete Shopify store theme with AI imagery, copy and a colour scheme.', cta: 'Build a store', tone: 'from-amber-500/15 to-orange-500/5' },
+  { to: '/product-maker', icon: BookOpen, title: 'ProductBuilder', sub: 'Turn an idea into a finished ebook, planner or spreadsheet with AI, ready to sell.', cta: 'Make a product', tone: 'from-emerald-500/15 to-teal-500/5' },
+  { to: '/website-maker', icon: Globe2, title: 'LaunchPilot', sub: 'Generate a complete Shopify store theme with AI imagery, copy and a colour scheme.', cta: 'Build a store', tone: 'from-amber-500/15 to-orange-500/5' },
   { to: '/store-finder', icon: Store, title: 'Store Finder', sub: 'Browse digital-product stores and filter by niche, marketing channel and revenue.', cta: 'Find stores', tone: 'from-sky-500/15 to-blue-500/5' },
   { to: '/product-research', icon: FlaskConical, title: 'Product Analyzer', sub: 'Paste any product URL and get a read on replication viability and saturation.', cta: 'Analyze a product', tone: 'from-violet-500/15 to-purple-500/5' },
   { to: '/product-research', icon: Target, title: 'Competitor Analyzer', sub: 'Break down a competitor store: product range, pricing, positioning and gaps.', cta: 'Analyze a competitor', tone: 'from-rose-500/15 to-pink-500/5' },
