@@ -121,7 +121,7 @@ check('plan switch to pro raises balances', upgraded.json.user?.usage?.videosLef
 // Pro product export (Hero 3): granted 25, charged 1, completes packaging.
 const prodJob = await call('POST', '/v1/jobs', { token, body: { type: 'product_export', input: { title: 'Smoke Guide', kind: 'Ebook', format: 'pdf', chapters: 7 } } })
 check('product export job queued on pro', prodJob.status === 201 && prodJob.json.job?.type === 'product_export', `status ${prodJob.status}`)
-const prodDone = await pollJob(token, prodJob.json.job.id)
+const prodDone = prodJob.json.job ? await pollJob(token, prodJob.json.job.id) : null
 check('product job completes through packaging', prodDone.status === 'done' && prodDone.stage === 'done', `stage=${prodDone.stage}`)
 const prodUsage = (await call('GET', '/v1/me/usage', { token })).json
 check('product credit charged in ledger (50 -> 49)', prodUsage.user?.usage?.productsLeft === 49 && prodUsage.ledger?.some(l => l.reason === 'job_charge' && l.kind === 'product' && l.delta === -1), `productsLeft=${prodUsage.user?.usage?.productsLeft}`)
@@ -139,7 +139,7 @@ const schedCancel = await call('POST', `/v1/autopilot/schedules/${sched.json.sch
 check('schedule cancelled', schedCancel.json.schedule?.status === 'cancelled')
 const sched2 = await call('POST', '/v1/autopilot/schedules', { token, body: { title: 'Smoke publish 2', platform: 'instagram', scheduledAt: Date.now() + 800 } })
 check('second schedule created', sched2.status === 201)
-const pub = await pollSchedule(token, sched2.json.schedule.id)
+const pub = sched2.json.schedule ? await pollSchedule(token, sched2.json.schedule.id) : null
 check('schedule auto-publishes when due', pub?.status === 'published' && !!pub.publishedAt, `status ${pub?.status}`)
 
 // Forgot/reset by email code: generic 200 always; bogus code rejected.
@@ -147,6 +147,26 @@ const forgot = await call('POST', '/v1/auth/forgot', { body: { email } })
 check('forgot-password returns generic 200', forgot.status === 200 && forgot.json.ok === true, `status ${forgot.status}`)
 const badReset = await call('POST', '/v1/auth/reset', { body: { email, code: '000000', newPassword: 'whatever-123' } })
 check('bogus reset code rejected 400', badReset.status === 400 && badReset.json.error === 'invalid_code', `status ${badReset.status}`)
+
+// Admin user management (P0): owner lists/grants/deletes; regular users blocked.
+const adminList = await call('GET', '/v1/admin/users', { token: adminLogin.json.token })
+check('admin lists users', adminList.status === 200 && adminList.json.users?.some(u => u.email === email))
+const noAdminList = await call('GET', '/v1/admin/users', { token })
+check('non-admin user list blocked 403', noAdminList.status === 403, `status ${noAdminList.status}`)
+const tempReg = await call('POST', '/v1/auth/register', { body: { name: 'Temp Delete', email: `tempdel-${stamp}@example.com`, password: 'temp-pass-123' } })
+const tempDel = await call('DELETE', `/v1/admin/users/${tempReg.json.user.id}`, { token: adminLogin.json.token })
+check('admin deletes user', tempDel.status === 200, `status ${tempDel.status}`)
+const tempLogin = await call('POST', '/v1/auth/login', { body: { email: `tempdel-${stamp}@example.com`, password: 'temp-pass-123' } })
+check('deleted user cannot sign in', tempLogin.status === 401, `status ${tempLogin.status}`)
+
+// Auth rate limiting: repeated failed logins from one IP must hit 429 (last,
+// after every other login-dependent check has run).
+let rateLimitedHit = false
+for (let i = 0; i < 15 && !rateLimitedHit; i++) {
+  const attempt = await call('POST', '/v1/auth/login', { body: { email, password: 'wrong-pass-999' } })
+  if (attempt.status === 429) rateLimitedHit = true
+}
+check('auth rate limiting kicks in (429)', rateLimitedHit)
 
 const projects = await call('GET', '/v1/projects', { token })
 check('projects list returns the project', projects.json.projects?.some(p => p.id === proj.json.id))

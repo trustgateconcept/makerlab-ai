@@ -308,9 +308,16 @@ function safeJson(text, fallback) {
   try { return text ? JSON.parse(text) : fallback } catch { return fallback }
 }
 
+const SECURITY_HEADERS = {
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'x-frame-options': 'DENY',
+  'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'",
+}
+
 function send(res, status, body) {
   const payload = body === undefined ? '' : JSON.stringify(body)
-  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(payload) })
+  res.writeHead(status, { ...SECURITY_HEADERS, 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(payload) })
   res.end(payload)
 }
 
@@ -322,6 +329,27 @@ function cors(req, res) {
   res.setHeader('access-control-allow-headers', 'content-type, authorization')
   res.setHeader('vary', 'Origin')
 }
+
+// Per-IP fixed-window limiter for the auth surface (in-memory Phase-1;
+// move to Redis with the job queue later). True when over the limit.
+const rateBuckets = new Map()
+function rateLimited(req, group, limit) {
+  const fwd = (req.headers['x-forwarded-for'] || '').split(',')[0].trim()
+  const ip = fwd || req.socket?.remoteAddress || 'unknown'
+  const key = `${group}:${ip}`
+  const nowMs = Date.now()
+  const bucket = rateBuckets.get(key)
+  if (!bucket || nowMs - bucket.start >= 60000) {
+    rateBuckets.set(key, { start: nowMs, count: 1 })
+    return false
+  }
+  bucket.count += 1
+  if (rateBuckets.size > 5000) {
+    for (const [k, v] of rateBuckets) if (nowMs - v.start >= 60000) rateBuckets.delete(k)
+  }
+  return bucket.count > limit
+}
+const rateLimitedBody = { error: 'rate_limited', message: 'Too many attempts — wait a minute and try again.' }
 
 function readBody(req) {
   return new Promise((resolve, reject) => {
@@ -377,7 +405,7 @@ function tryServeStatic(res, path) {
   const cache = target.includes(`${join('assets')}`) && ext !== '.html'
     ? 'public, max-age=31536000, immutable'
     : 'no-cache'
-  res.writeHead(200, { 'content-type': MIME[ext] || 'application/octet-stream', 'content-length': body.length, 'cache-control': cache })
+  res.writeHead(200, { ...SECURITY_HEADERS, 'content-type': MIME[ext] || 'application/octet-stream', 'content-length': body.length, 'cache-control': cache })
   res.end(body)
   return true
 }
@@ -409,6 +437,7 @@ const server = createServer(async (req, res) => {
 
     // -- auth ---------------------------------------------------------------
     if (req.method === 'POST' && path === '/v1/auth/register') {
+      if (rateLimited(req, 'register', 10)) return send(res, 429, rateLimitedBody)
       const name = String(body.name || '').trim()
       const email = String(body.email || '').trim().toLowerCase()
       const password = String(body.password || '')
@@ -421,6 +450,7 @@ const server = createServer(async (req, res) => {
     }
 
     if (req.method === 'POST' && path === '/v1/auth/login') {
+      if (rateLimited(req, 'login', 10)) return send(res, 429, rateLimitedBody)
       const email = String(body.email || '').trim().toLowerCase()
       const password = String(body.password || '')
       const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email)
@@ -439,6 +469,7 @@ const server = createServer(async (req, res) => {
     // (from RESET_FROM_EMAIL or noreply@nichepilotlab.com); otherwise the code
     // is logged server-side for local dev only.
     if (req.method === 'POST' && path === '/v1/auth/forgot') {
+      if (rateLimited(req, 'forgot', 5)) return send(res, 429, rateLimitedBody)
       const email = String(body.email || '').trim().toLowerCase()
       const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email)
       if (user) {
@@ -467,6 +498,7 @@ const server = createServer(async (req, res) => {
     }
 
     if (req.method === 'POST' && path === '/v1/auth/reset') {
+      if (rateLimited(req, 'reset', 10)) return send(res, 429, rateLimitedBody)
       const email = String(body.email || '').trim().toLowerCase()
       const code = String(body.code || '').trim()
       const next = String(body.newPassword || '')
@@ -618,6 +650,62 @@ const server = createServer(async (req, res) => {
         audit(me.id, 'password.changed', {})
       })
       return send(res, 200, { user: publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(me.id)) })
+    }
+
+    // -- admin user management (owner role only) ----------------------------
+    const adminUsersMatch = path.match(/^\/v1\/admin\/users(?:\/([^/]+)(?:\/(role|password))?)?$/)
+    if (adminUsersMatch && req.method === 'GET' && !adminUsersMatch[1]) {
+      if (me.role !== 'admin') return send(res, 403, { error: 'admin_required', message: 'Only the workspace owner can manage users.' })
+      const rows = db.prepare('SELECT * FROM users ORDER BY created_at ASC LIMIT 500').all()
+      return send(res, 200, {
+        users: rows.map(u => ({
+          id: u.id, name: u.name, email: u.email, role: u.role ?? 'user', plan: u.plan,
+          mustChangePassword: u.password_is_default === 1, createdAt: u.created_at,
+          usage: { videosLeft: u.videos_left, coachCredits: u.coach_credits, images: u.images_left, trendSearches: u.trend_searches_left, websiteBuilds: u.website_builds_left, minutes: u.minutes_used, productsLeft: u.products_left ?? 0 },
+        })),
+      })
+    }
+    if (adminUsersMatch && req.method === 'POST' && adminUsersMatch[1]) {
+      if (me.role !== 'admin') return send(res, 403, { error: 'admin_required', message: 'Only the workspace owner can manage users.' })
+      const targetId = adminUsersMatch[1]
+      const action = adminUsersMatch[2] || 'plan'
+      if (action !== 'plan') {
+        const target = db.prepare('SELECT * FROM users WHERE id = ?').get(targetId)
+        if (!target) return send(res, 404, { error: 'not_found', message: 'User not found.' })
+        if (action === 'role') {
+          const role = String(body.role || '')
+          if (!['user', 'admin'].includes(role)) return send(res, 422, { error: 'invalid_role', message: 'Role must be user or admin.' })
+          if (target.id === me.id && role !== 'admin') return send(res, 400, { error: 'cannot_demote_self', message: 'You cannot demote your own account.' })
+          db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, targetId)
+          audit(me.id, 'admin.role_changed', { userId: targetId, role })
+          return send(res, 200, { user: publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(targetId)) })
+        }
+        if (action === 'password') {
+          const next = String(body.newPassword || '')
+          if (next.length < 8) return send(res, 422, { error: 'weak_password', message: 'New password must be at least 8 characters.' })
+          const salt = randomBytes(16).toString('hex')
+          withTransaction(() => {
+            db.prepare('UPDATE users SET password_hash = ?, salt = ?, password_is_default = 0 WHERE id = ?').run(hashPassword(next, salt), salt, targetId)
+            db.prepare('DELETE FROM sessions WHERE user_id = ?').run(targetId)
+            audit(me.id, 'admin.password_reset', { userId: targetId })
+          })
+          return send(res, 200, { ok: true })
+        }
+      }
+    }
+    if (adminUsersMatch && req.method === 'DELETE' && adminUsersMatch[1]) {
+      if (me.role !== 'admin') return send(res, 403, { error: 'admin_required', message: 'Only the workspace owner can manage users.' })
+      const target = db.prepare('SELECT * FROM users WHERE id = ?').get(adminUsersMatch[1])
+      if (!target) return send(res, 404, { error: 'not_found', message: 'User not found.' })
+      if (target.id === me.id) return send(res, 400, { error: 'cannot_delete_self', message: 'You cannot delete your own account.' })
+      if (target.role === 'admin' && db.prepare("SELECT COUNT(*) AS c FROM users WHERE role = 'admin'").get().c <= 1) {
+        return send(res, 400, { error: 'last_admin', message: 'Cannot delete the last admin account.' })
+      }
+      withTransaction(() => {
+        audit(me.id, 'admin.user_deleted', { userId: target.id, email: target.email })
+        db.prepare('DELETE FROM users WHERE id = ?').run(target.id)
+      })
+      return send(res, 200, { ok: true })
     }
 
     // -- autopilot publishing queue (Premium/Ultimate entitlement) ----------

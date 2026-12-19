@@ -161,6 +161,33 @@ export async function apiResetPassword(email: string, code: string, newPassword:
   return request<{ ok: boolean }>('POST', '/v1/auth/reset', { email, code, newPassword })
 }
 
+export type AdminUser = {
+  id: string
+  name: string
+  email: string
+  role: string
+  plan: string
+  mustChangePassword: boolean
+  createdAt: number
+  usage: ServerUsage
+}
+
+export async function apiAdminListUsers() {
+  return request<{ users: AdminUser[] }>('GET', '/v1/admin/users')
+}
+
+export async function apiAdminSetRole(id: string, role: string) {
+  return request<{ user: ServerUser }>('POST', `/v1/admin/users/${id}/role`, { role })
+}
+
+export async function apiAdminResetPassword(id: string, newPassword: string) {
+  return request<{ ok: boolean }>('POST', `/v1/admin/users/${id}/password`, { newPassword })
+}
+
+export async function apiAdminDeleteUser(id: string) {
+  return request<{ ok: boolean }>('DELETE', `/v1/admin/users/${id}`)
+}
+
 export async function apiHealth() {
   return request<{ ok: boolean }>('GET', '/v1/health')
 }

@@ -26,7 +26,7 @@ stops being authoritative.
 Verify the API on its own:
 
 ```bash
-npm run test:api   # 37 checks: auth lifecycle (change/reset), ledger, jobs, refund, spend/product metering, autopilot, admin-only plan grants
+npm run test:api   # 43 checks: auth lifecycle (change/reset), ledger, jobs, refund, spend/product metering, autopilot, admin-only plan grants + user management, rate limiting
 ```
 
 ## How it works
@@ -67,6 +67,7 @@ npm run test:api   # 37 checks: auth lifecycle (change/reset), ledger, jobs, ref
 | `GET/POST /v1/autopilot/schedules` · `POST .../:id/cancel` | Publishing queue (**403** unless Premium/Ultimate); publisher tick moves due items scheduled → publishing → published |
 | `POST /v1/me/plan` | Owner (admin role) self-switch only — 403 `admin_required` otherwise |
 | `POST /v1/admin/users/:id/plan` | Owner grants any user's plan + paid floors (audited) |
+| `GET /v1/admin/users` · `POST .../:id/role` · `POST .../:id/password` · `DELETE .../:id` | Owner-only user management (audited; self-delete/demote and last-admin deletion blocked) |
 | `POST/GET /v1/projects` | Per-user projects |
 | `POST /v1/jobs` · `GET /v1/jobs` · `GET /v1/jobs/:id` | `video_render` + `product_export` jobs, metered per type (`402` when out of that credit; Free has 0 product credits) |
 

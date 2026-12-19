@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   AlertTriangle, Check, Copy, Flag, Info, Megaphone, Palette, RotateCcw,
   ShieldCheck, SlidersHorizontal, Sparkles, Wallet,
@@ -7,7 +7,7 @@ import { Badge, Button, Card, Field, Input, PageHeader, Select, ToggleRow, cn } 
 import { useApp } from '../lib/store'
 import { accentPresets, contrast, flagOf, shade, tint, parseHex, toolNames, type ToolId, type ToolState } from '../lib/config'
 import { planCatalog, type Plan } from '../lib/data'
-import { hasApiToken } from '../lib/api'
+import { ApiError, apiAdminDeleteUser, apiAdminListUsers, apiAdminSetPlan, apiAdminSetRole, hasApiToken, type AdminUser } from '../lib/api'
 
 const tiers = planCatalog.filter(p => p.id !== 'free') as { id: Exclude<Plan, 'free'>; name: string }[]
 
@@ -43,6 +43,24 @@ export default function Admin() {
   const publicDemo = !hasApiToken() && !['localhost', '127.0.0.1'].includes(location.hostname)
   const [copied, setCopied] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
+  const [adminUsers, setAdminUsers] = useState<AdminUser[]>([])
+  const [usersError, setUsersError] = useState('')
+  const [usersLoaded, setUsersLoaded] = useState(false)
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+
+  const loadUsers = useCallback(async () => {
+    try {
+      const { users } = await apiAdminListUsers()
+      setAdminUsers(users)
+      setUsersError('')
+    } catch (e) {
+      setUsersError(e instanceof ApiError ? e.message : 'Could not load users — sign in as the owner to manage accounts.')
+    } finally {
+      setUsersLoaded(true)
+    }
+  }, [])
+
+  useEffect(() => { if (!publicDemo) void loadUsers() }, [loadUsers, publicDemo])
 
   const accentOk = parseHex(config.brand.accent) !== null
   const accent = accentOk ? config.brand.accent : '#6d4af5'
@@ -344,6 +362,42 @@ export default function Admin() {
               <Button size="sm" variant="outline" disabled={publicDemo} onClick={() => { grant('trendSearches', 10); toast('Added 10 searches.', 'success') }}>+10 searches</Button>
               <Button size="sm" variant="outline" disabled={publicDemo} onClick={() => { grant('websiteBuilds', 3); toast('Added 3 builds.', 'success') }}>+3 builds</Button>
             </div>
+          </Card>
+
+          <Card className="p-5">
+            <h2 className="text-base font-bold">Users</h2>
+            <p className="mt-1 text-[0.8125rem] text-muted">Server accounts. Grant Ultimate, change roles, or remove accounts — every action is audited server-side.</p>
+            {publicDemo ? (
+              <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">Owner-only on the public demo — sign in as the owner on the deployed backend to manage real accounts.</p>
+            ) : usersError ? (
+              <p className="mt-3 rounded-xl bg-red-50 p-3 text-xs leading-relaxed text-red-800">{usersError}</p>
+            ) : !usersLoaded ? (
+              <p className="mt-3 text-sm text-muted">Loading users…</p>
+            ) : (
+              <div className="mt-3 divide-y divide-line">
+                {adminUsers.map(u => (
+                  <div key={u.id} className="flex flex-wrap items-center gap-2 py-2.5">
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[0.8125rem] font-semibold">{u.name} <span className="font-normal text-muted">· {u.email}</span></div>
+                      <div className="text-xs text-muted">{u.plan} plan · {u.usage.videosLeft} videos left{u.mustChangePassword ? ' · bootstrap password!' : ''}</div>
+                    </div>
+                    <Badge tone={u.role === 'admin' ? 'brand' : 'gray'}>{u.role}</Badge>
+                    {u.plan !== 'ultimate' && (
+                      <Button size="sm" variant="outline" onClick={() => void (async () => { await apiAdminSetPlan(u.id, 'ultimate'); toast(`Ultimate granted to ${u.email}.`, 'success'); await loadUsers() })()}>Ultimate</Button>
+                    )}
+                    <Button size="sm" variant="ghost" disabled={u.email === user?.email} onClick={() => void (async () => { await apiAdminSetRole(u.id, u.role === 'admin' ? 'user' : 'admin'); toast(`${u.email} is now ${u.role === 'admin' ? 'a regular user' : 'an admin'}.`, 'success'); await loadUsers() })()}>
+                      {u.role === 'admin' ? 'Demote' : 'Make admin'}
+                    </Button>
+                    {confirmDeleteId === u.id ? (
+                      <Button size="sm" variant="danger" disabled={u.email === user?.email} onClick={() => void (async () => { await apiAdminDeleteUser(u.id); setConfirmDeleteId(null); toast('User deleted.', 'success'); await loadUsers() })()}>Confirm delete</Button>
+                    ) : (
+                      <Button size="sm" variant="danger" disabled={u.email === user?.email} onClick={() => setConfirmDeleteId(u.id)}>Delete</Button>
+                    )}
+                  </div>
+                ))}
+                {adminUsers.length === 0 && <p className="py-3 text-sm text-muted">No server accounts found.</p>}
+              </div>
+            )}
           </Card>
 
           <Card className="p-5">
