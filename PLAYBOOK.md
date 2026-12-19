@@ -424,9 +424,9 @@ first real generation stage (TTS or images) inside the existing job contract.
 - **P0 hardening shipped:** security headers (CSP, nosniff, frame-deny, referrer) on API + static
   responses; per-IP auth rate limiting (429s); admin user management (list / grant / role / reset /
   delete behind the admin role, audited) with a console Users card; production throwaway-account
-  cleanup + manual volume snapshot. Smoke now 43 checks. Remaining P0 item: real email delivery
-  needs the owner's Resend key + sending-domain DNS (SPF/DKIM) — code path is live behind
-  `RESEND_API_KEY`/`RESET_FROM_EMAIL`, codes dev-log until then.
+  cleanup + manual volume snapshot. Smoke now 43 checks. Email delivery completed the same day:
+  Resend key set as a Fly secret (an initially-invalid key was replaced after the server logged
+  Resend's exact 400; the retry queued successfully and the owner completed a live reset).
 - **Live testing:** the Phase-1 server also serves the built SPA (`dist/`) on one origin
   (`npm run build && npm run server`) for local full-stack testing. The permanent public URL is
   **GitHub Pages: https://trustgateconcept.github.io/makerlab-ai/** (repo `trustgateconcept/makerlab-ai`,
