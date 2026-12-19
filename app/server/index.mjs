@@ -479,7 +479,7 @@ const server = createServer(async (req, res) => {
         audit(user.id, 'password.reset_requested', {})
         if (process.env.RESEND_API_KEY) {
           try {
-            await fetch('https://api.resend.com/emails', {
+            const resp = await fetch('https://api.resend.com/emails', {
               method: 'POST',
               headers: { 'content-type': 'application/json', authorization: `Bearer ${process.env.RESEND_API_KEY}` },
               body: JSON.stringify({
@@ -489,6 +489,8 @@ const server = createServer(async (req, res) => {
                 text: `Your password reset code is ${code}. It expires in 15 minutes. If you did not request this, ignore this email.`,
               }),
             })
+            if (!resp.ok) console.error('[auth] reset email failed', resp.status, (await resp.text()).slice(0, 300))
+            else console.log('[auth] reset email queued to', email)
           } catch (e) { console.error('[auth] reset email failed', e) }
         } else {
           console.log(`[auth] password reset code for ${email}: ${code}`)
