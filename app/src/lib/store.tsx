@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { HistoryItem, Plan } from './data'
 import { seedHistory } from './data'
 import { defaultConfig, mergeConfig, parseHex, shade, tint, toHex, type AppConfig, type ToolId, type ToolState } from './config'
-import { ApiError, apiLogin, apiLogout, apiMe, apiRegister, apiSetPlan, hasApiToken, setToken, type ServerUser } from './api'
+import { ApiError, apiLogin, apiLogout, apiMe, apiRegister, apiSetPlan, getToken, hasApiToken, setToken, type ServerUser } from './api'
 
 type User = { name: string; email: string; plan: Plan; mustChangePassword?: boolean }
 type Usage = { videosLeft: number; coachCredits: number; images: number; trendSearches: number; websiteBuilds: number; minutes: number; productsLeft: number }
@@ -104,6 +104,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
     root.dataset.scale = prefs.textScale
     root.dataset.theme = prefs.theme
   }, [prefs])
+
+  // Reconcile with the server record on load: plan/balances may have been
+  // granted by an admin since this browser last synced. A rejected token
+  // (401) signs the browser out instead of showing a stale identity.
+  useEffect(() => {
+    if (!getToken()) return
+    apiMe().then(({ user: su }) => {
+      setUser({ name: su.name, email: su.email, plan: (su.plan as Plan) || 'free', mustChangePassword: su.mustChangePassword })
+      setUsage(su.usage)
+    }).catch(e => {
+      if (e instanceof ApiError && e.status === 401) {
+        setToken(null)
+        setUser(null)
+      }
+    })
+  }, [])
 
   // Brand colour is a token, so every button, ring and chart follows it.
   // In dark theme the soft fill becomes a deep tint and brand-dark text
