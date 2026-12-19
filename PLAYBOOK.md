@@ -407,6 +407,12 @@ first real generation stage (TTS or images) inside the existing job contract.
   the public demo (non-localhost, no session) and 403-reverts when signed in as a regular user;
   `/admin` plan/credit controls are disabled on the public host. Stripe webhooks become the second
   legitimate writer at monetization — never the browser button.
+- **No shared demo persona (identity fix):** first visit now lands signed-out on `/login`
+  (register-on-first-login creates the visitor's own free account) instead of auto-seeding a
+  "Victor" session for everyone. Secure JSON parsing in `api.ts` (non-JSON 404s from static
+  hosts fall back to local demo mode instead of erroring). Password note: local seed uses
+  `demo1234` only when `SEED_PASSWORD` is unset (dev); deployed instances must set the secret —
+  the public Fly backend's owner password is the owner's `SEED_PASSWORD` secret, never `demo1234`.
 - **Live testing:** the Phase-1 server also serves the built SPA (`dist/`) on one origin
   (`npm run build && npm run server`) for local full-stack testing. The permanent public URL is
   **GitHub Pages: https://trustgateconcept.github.io/makerlab-ai/** (repo `trustgateconcept/makerlab-ai`,
