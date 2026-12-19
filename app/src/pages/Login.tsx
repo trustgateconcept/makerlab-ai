@@ -11,16 +11,27 @@ export default function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
   const parts = config.brand.name.trim().split(/\s+/)
   const lastWord = parts.length > 1 ? parts.pop()! : ''
   const firstWords = parts.join(' ')
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
+    setError('')
     setBusy(true)
-    const ok = await login(name, email, password || undefined)
-    setBusy(false)
-    if (ok) nav('/dashboard')
+    try {
+      const ok = await login(name, email, password || undefined)
+      if (ok) {
+        nav('/dashboard')
+        return
+      }
+      setError('Could not sign in. Check your password — if this email is already registered, the password must match it exactly. New here? Use a password of 8+ characters and your first sign-in creates the account.')
+    } catch {
+      setError('Sign-in failed unexpectedly. Please try again.')
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -37,13 +48,18 @@ export default function Login() {
           <h1 className="text-2xl font-bold">Welcome back</h1>
           <p className="mt-1 text-sm text-muted">With the API server running this is a real account. Without it, the local demo mode is used — no card required either way.</p>
           <form className="mt-6 space-y-4" onSubmit={submit}>
-            <Field label="First name"><Input value={name} onChange={e => setName(e.target.value)} placeholder="Your first name" autoComplete="given-name" /></Field>
-            <Field label="Email address"><Input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="name@example.com" autoComplete="email" /></Field>
+            <Field label="First name"><Input value={name} onChange={e => { setName(e.target.value); setError('') }} placeholder="Your first name" autoComplete="given-name" /></Field>
+            <Field label="Email address"><Input type="email" value={email} onChange={e => { setEmail(e.target.value); setError('') }} placeholder="name@example.com" autoComplete="email" /></Field>
             <Field label="Password" htmlFor="login-password" hint="New here? Your first sign-in creates your free account.">
-              <Input id="login-password" type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Your password" autoComplete="current-password" />
+              <Input id="login-password" type="password" value={password} onChange={e => { setPassword(e.target.value); setError('') }} placeholder="Your password" autoComplete="current-password" />
             </Field>
             <Button className="w-full" size="lg" type="submit" loading={busy} disabled={busy}>Sign in <ArrowRight className="size-4" /></Button>
           </form>
+          {error && (
+            <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm leading-relaxed text-red-800">
+              {error}
+            </div>
+          )}
           <div className="mt-5 flex items-center gap-2 rounded-xl border border-line bg-surface p-3 text-xs text-muted">
             <Star className="size-4 text-amber-500" />
             <span>Server not running? Sign in anyway — the workspace opens in local demo mode and says so in the toast.</span>

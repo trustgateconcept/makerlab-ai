@@ -413,6 +413,8 @@ first real generation stage (TTS or images) inside the existing job contract.
   hosts fall back to local demo mode instead of erroring). Password note: local seed uses
   `demo1234` only when `SEED_PASSWORD` is unset (dev); deployed instances must set the secret —
   the public Fly backend's owner password is the owner's `SEED_PASSWORD` secret, never `demo1234`.
+  Sign-in failures render inline on `/login` (role=alert) — toasts only exist inside the app
+  shell, so login errors must not rely on them (reproduced live: wrong password failed silently).
 - **Live testing:** the Phase-1 server also serves the built SPA (`dist/`) on one origin
   (`npm run build && npm run server`) for local full-stack testing. The permanent public URL is
   **GitHub Pages: https://trustgateconcept.github.io/makerlab-ai/** (repo `trustgateconcept/makerlab-ai`,
