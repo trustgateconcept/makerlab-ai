@@ -7,8 +7,8 @@ import { useApp } from '../lib/store'
 export default function Login() {
   const { login, config } = useApp()
   const nav = useNavigate()
-  const [name, setName] = useState('Victor')
-  const [email, setEmail] = useState('victor@example.com')
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const parts = config.brand.name.trim().split(/\s+/)
@@ -39,7 +39,7 @@ export default function Login() {
           <form className="mt-6 space-y-4" onSubmit={submit}>
             <Field label="First name"><Input value={name} onChange={e => setName(e.target.value)} placeholder="Your first name" autoComplete="given-name" /></Field>
             <Field label="Email address"><Input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="name@example.com" autoComplete="email" /></Field>
-            <Field label="Password" htmlFor="login-password" hint="New here? Your first sign-in creates the account. Seeded demo user Victor uses: demo1234">
+            <Field label="Password" htmlFor="login-password" hint="New here? Your first sign-in creates your free account.">
               <Input id="login-password" type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Your password" autoComplete="current-password" />
             </Field>
             <Button className="w-full" size="lg" type="submit" loading={busy} disabled={busy}>Sign in <ArrowRight className="size-4" /></Button>

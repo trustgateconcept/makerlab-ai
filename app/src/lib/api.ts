@@ -72,8 +72,9 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     body: body ? JSON.stringify(body) : undefined,
   })
   const text = await res.text()
-  const json = text ? JSON.parse(text) : {}
-  if (!res.ok) throw new ApiError(res.status, json.error || 'api_error', json.message || `Request failed (${res.status})`)
+  let json: Record<string, unknown> = {}
+  try { json = text ? JSON.parse(text) : {} } catch { json = {} }
+  if (!res.ok) throw new ApiError(res.status, String(json.error || 'api_error'), String(json.message || `Request failed (${res.status})`))
   return json as T
 }
 

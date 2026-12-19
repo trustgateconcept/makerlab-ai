@@ -69,10 +69,12 @@ function load(): Persisted & { config: AppConfig } {
   } catch {
     /* ignore corrupt state */
   }
+  // First visit: signed OUT. Everyone signs up/in with their own identity —
+  // no shared demo persona is auto-logged-in (production rule).
   return {
-    user: { name: 'Victor', email: 'victor@example.com', plan: 'free' },
+    user: null,
     usage: usageFor(defaultConfig.limits),
-    history: seedHistory,
+    history: [],
     config: defaultConfig,
   }
 }
@@ -148,8 +150,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     prefs,
     config,
     async login(name, email, password) {
-      const n = name || 'Victor'
-      const em = email || 'victor@example.com'
+      const em = email.trim()
+      if (password && !em) {
+        toast('Enter your email to continue.', 'warn')
+        return false
+      }
+      const n = name.trim() || em.split('@')[0] || 'there'
       const applyServer = (su: ServerUser) => {
         setUser({ name: su.name, email: su.email, plan: (su.plan as Plan) || 'free' })
         setUsage(su.usage)
@@ -161,9 +167,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
           applyServer(r.user)
           return true
         } catch (e) {
-          if (e instanceof ApiError) {
+          if (e instanceof ApiError && e.status !== 404) {
             // Server answered: unknown account or wrong password. Try
             // registering once (first-run demo), otherwise stay signed out.
+            // (404 = static host without an API, e.g. GitHub Pages demo:
+            // fall through to local mode below.)
             try {
               const r = await apiRegister(n, em, password)
               setToken(r.token)
