@@ -156,7 +156,7 @@ if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === 'role')) 
   db.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'")
 }
 // The seeded demo account is the workspace owner.
-db.exec("UPDATE users SET role='admin' WHERE email='victor@example.com'")
+db.exec("UPDATE users SET role='admin' WHERE email='trustgateconcept@gmail.com'")
 
 function createUser(name, email, password, role = 'user') {
   const id = randomUUID()
@@ -218,13 +218,15 @@ function withTransaction(fn) {
   catch (e) { db.exec('ROLLBACK'); throw e }
 }
 
-// Seeded owner account (disable with SEED_DEMO=0). Password comes from
-// SEED_PASSWORD when set (production deploys must set a strong secret);
-// local dev defaults to demo1234.
-if (process.env.SEED_DEMO !== '0' && !db.prepare("SELECT id FROM users WHERE email = 'victor@example.com'").get()) {
+// Seeded owner account (disable with SEED_DEMO=0). Email/name/password are
+// env-driven: SEED_OWNER_EMAIL (default the owner's Gmail), SEED_OWNER_NAME,
+// SEED_PASSWORD. Local dev defaults: trustgateconcept@gmail.com + demo1234.
+// Deployed instances MUST set SEED_PASSWORD to a strong secret.
+const SEED_OWNER_EMAIL = process.env.SEED_OWNER_EMAIL || 'trustgateconcept@gmail.com'
+if (process.env.SEED_DEMO !== '0' && !db.prepare('SELECT id FROM users WHERE email = ?').get(SEED_OWNER_EMAIL)) {
   const seedPassword = process.env.SEED_PASSWORD || 'demo1234'
-  const id = createUser('Victor', 'victor@example.com', seedPassword, 'admin')
-  console.log(`[seed] owner account victor@example.com created (${id})${process.env.SEED_PASSWORD ? '' : ' password: demo1234'}`)
+  const id = createUser(process.env.SEED_OWNER_NAME || 'Owner', SEED_OWNER_EMAIL, seedPassword, 'admin')
+  console.log(`[seed] owner account ${SEED_OWNER_EMAIL} created (${id})${process.env.SEED_PASSWORD ? '' : ' password: demo1234'}`)
 }
 
 // ---- job worker: advances queued jobs one stage per tick ------------------

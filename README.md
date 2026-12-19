@@ -16,7 +16,7 @@ npm run dev        # terminal 2 — SPA
 ```
 
 Open http://localhost:5173 (or the port Vite prints). With the API server running, sign-in is a real
-account: seeded demo user `victor@example.com / demo1234`, or any new email registers on first sign-in.
+account: seeded demo user `trustgateconcept@gmail.com / demo1234`, or any new email registers on first sign-in.
 Without the server, the app runs in local demo mode exactly as before. Verify the API with `npm run test:api`.
 
 **Live demo:** https://trustgateconcept.github.io/makerlab-ai/ — GitHub Pages, auto-deployed from `main` on every push (`.github/workflows/pages.yml`). Runs in local demo mode (no backend); use the local stack above for real accounts/credits/jobs. **Custom domains purchased:** `nichepilotlab.com` (primary — wired to the Fly API deploy, see `DEPLOY.md`) and `getnichepilotlab.pro` (campaign redirect to the .com).

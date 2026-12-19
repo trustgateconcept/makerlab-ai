@@ -16,7 +16,7 @@ Seeded demo account (created on first boot, disable with `SEED_DEMO=0`):
 
 | Email | Password |
 |---|---|
-| `victor@example.com` | `demo1234` |
+| `trustgateconcept@gmail.com` | `demo1234` |
 
 Any other email + password (8+ chars) registers on first sign-in from the
 login page. If the API server is **not** running, the SPA falls back to the

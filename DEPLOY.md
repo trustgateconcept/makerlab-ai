@@ -35,7 +35,7 @@ fly deploy -a nichepilotlab      # builds ./Dockerfile, ships it, health-checks 
 
 Verify: `https://nichepilotlab.fly.dev/v1/health` → `{ok:true,...}`, then open
 `https://nichepilotlab.fly.dev/` and sign in with the seeded owner account
-(`victor@example.com` + the `SEED_PASSWORD` secret below — never the local
+(`trustgateconcept@gmail.com` + the `SEED_PASSWORD` secret below — never the local
 `demo1234` default on a public deployment).
 
 Before the first deploy, set the owner seed password as a secret (choose a

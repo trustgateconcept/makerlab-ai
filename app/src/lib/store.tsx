@@ -289,7 +289,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     reset() {
       localStorage.removeItem(KEY)
-      setUser({ name: 'Victor', email: 'victor@example.com', plan: 'free' })
+      setUser({ name: 'Owner', email: 'trustgateconcept@gmail.com', plan: 'free' })
       setUsage(usageFor(config.limits))
       setHistory(seedHistory)
       setPrefsState({ ...defaultPrefs, theme: prefs.theme })

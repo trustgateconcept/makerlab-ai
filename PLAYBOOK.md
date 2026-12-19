@@ -131,7 +131,7 @@ Login form (email + password, ≥8 chars)
 
 Server side: passwords scrypt-hashed with a per-user salt (`node:crypto`);
 session tokens are 32-byte random values, stored SHA-256-hashed, 30-day expiry;
-logout deletes the session row. Seeded demo user `victor@example.com / demo1234`
+logout deletes the session row. Seeded demo user `trustgateconcept@gmail.com / demo1234`
 is created on first boot (`SEED_DEMO=0` disables). Every login/failed-login is
 written to `audit_log`.
 
@@ -255,7 +255,7 @@ npm run dev          # terminal 2 → SPA (Vite prints its port, e.g. 5199)
 
 | Task | How |
 |---|---|
-| Demo sign-in | `victor@example.com` / `demo1234` on the login page |
+| Demo sign-in | `trustgateconcept@gmail.com` / `demo1234` on the login page |
 | Verify backend | `npm run test:api` (server must be up) |
 | Verify UI quality | `npm run check:a11y` (+ `A11Y_WIDTH=390 A11Y_SCALE=xlarge`, `A11Y_CONTRAST=high` variants) |
 | Production build | `npm run build` then `npm run preview` |

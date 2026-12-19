@@ -104,7 +104,7 @@ check('free product export blocked with 402', freeExport.status === 402 && freeE
 // /v1/admin/users/:id/plan.
 const selfUp = await call('POST', '/v1/me/plan', { token, body: { plan: 'ultimate' } })
 check('non-admin self-upgrade blocked 403', selfUp.status === 403 && selfUp.json.error === 'admin_required', `status ${selfUp.status}`)
-const adminLogin = await call('POST', '/v1/auth/login', { body: { email: 'victor@example.com', password: 'demo1234' } })
+const adminLogin = await call('POST', '/v1/auth/login', { body: { email: 'trustgateconcept@gmail.com', password: 'demo1234' } })
 check('owner admin login', adminLogin.status === 200 && adminLogin.json.user?.role === 'admin', `role=${adminLogin.json.user?.role}`)
 const upgraded = await call('POST', `/v1/admin/users/${reg.json.user.id}/plan`, { token: adminLogin.json.token, body: { plan: 'pro' } })
 check('plan switch to pro raises balances', upgraded.json.user?.usage?.videosLeft >= 80, `videosLeft=${upgraded.json.user?.usage?.videosLeft}`)
