@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
   AlertTriangle, Check, Copy, Flag, Info, Megaphone, Palette, RotateCcw,
-  ShieldCheck, SlidersHorizontal, Sparkles, Wallet,
+  ShieldCheck, SlidersHorizontal, Sparkles, Wallet, RefreshCw,
 } from 'lucide-react'
 import { Badge, Button, Card, Field, Input, PageHeader, Select, ToggleRow, cn } from '../components/ui'
 import { useApp } from '../lib/store'
 import { accentPresets, contrast, flagOf, shade, tint, parseHex, toolNames, type ToolId, type ToolState } from '../lib/config'
 import { planCatalog, type Plan } from '../lib/data'
-import { ApiError, apiAdminDeleteUser, apiAdminListUsers, apiAdminSetPlan, apiAdminSetRole, hasApiToken, type AdminUser } from '../lib/api'
+import { ApiError, apiAdminDeleteUser, apiAdminListUsers, apiAdminSetPlan, apiAdminSetRole, apiRefreshResearch, apiResearchStatus, hasApiToken, type AdminUser } from '../lib/api'
 
 const tiers = planCatalog.filter(p => p.id !== 'free') as { id: Exclude<Plan, 'free'>; name: string }[]
 
@@ -47,6 +47,8 @@ export default function Admin() {
   const [usersError, setUsersError] = useState('')
   const [usersLoaded, setUsersLoaded] = useState(false)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const [researchStatus, setResearchStatus] = useState<{ mode: string; hasKey: boolean; entries: { key: string; source: string; updatedAt: number }[] } | null>(null)
+  const [researchBusy, setResearchBusy] = useState(false)
 
   const loadUsers = useCallback(async () => {
     try {
@@ -60,7 +62,11 @@ export default function Admin() {
     }
   }, [])
 
-  useEffect(() => { if (!publicDemo) void loadUsers() }, [loadUsers, publicDemo])
+  useEffect(() => {
+    if (publicDemo) return
+    void loadUsers()
+    apiResearchStatus().then(setResearchStatus).catch(() => {})
+  }, [loadUsers, publicDemo])
 
   const accentOk = parseHex(config.brand.accent) !== null
   const accent = accentOk ? config.brand.accent : '#6d4af5'
@@ -397,6 +403,35 @@ export default function Admin() {
                 ))}
                 {adminUsers.length === 0 && <p className="py-3 text-sm text-muted">No server accounts found.</p>}
               </div>
+            )}
+          </Card>
+
+          <Card className="p-5">
+            <h2 className="text-base font-bold">Research data</h2>
+            <p className="mt-1 text-[0.8125rem] leading-relaxed text-muted">
+              {publicDemo
+                ? 'Live YouTube ingestion runs on the deployed backend — the public demo shows sample data.'
+                : researchStatus?.mode === 'live'
+                  ? `Live mode (YouTube Data API, cached 6h). ${researchStatus.entries.length} cached dataset${researchStatus.entries.length === 1 ? '' : 's'}.`
+                  : 'Sample mode — set the YOUTUBE_API_KEY Fly secret to switch NicheFinder to live YouTube data.'}
+            </p>
+            {!publicDemo && (
+              <Button size="sm" className="mt-3" variant="outline" icon={<RefreshCw className="size-3.5" />} loading={researchBusy}
+                onClick={() => void (async () => {
+                  setResearchBusy(true)
+                  try {
+                    const r = await apiRefreshResearch()
+                    toast(r.refreshed ? `Research refreshed (${r.refreshed} datasets).` : 'No API key configured — still serving sample data.', r.refreshed ? 'success' : 'info')
+                    const st = await apiResearchStatus().catch(() => null)
+                    if (st) setResearchStatus(st)
+                  } catch (e) {
+                    toast(e instanceof ApiError ? e.message : 'Refresh failed.', 'warn')
+                  } finally {
+                    setResearchBusy(false)
+                  }
+                })()}>
+                Refresh now
+              </Button>
             )}
           </Card>
 

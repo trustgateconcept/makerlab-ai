@@ -188,6 +188,36 @@ export async function apiAdminDeleteUser(id: string) {
   return request<{ ok: boolean }>('DELETE', `/v1/admin/users/${id}`)
 }
 
+export type TrendResearch = {
+  source: string
+  topic?: string
+  updatedAt: number | null
+  stale?: boolean
+  points?: { label: string; value: number }[]
+  stats?: { videos: number; totalViews: number; avgViews: number; topViews: number; engagement: number }
+  videos?: { title: string; channel: string; views: number; likes: number; comments: number; publishedAt: string; url: string }[]
+}
+
+export type LiveChannel = { name: string; handle: string; subs: number; views: number; videos: number; publishedAt: string; thumbnail: string }
+
+export type ChannelResearch = { source: string; q?: string; updatedAt: number | null; stale?: boolean; channels?: LiveChannel[] }
+
+export async function apiGetTrendResearch(topic: string) {
+  return request<TrendResearch>('GET', `/v1/research/trends?topic=${encodeURIComponent(topic)}`)
+}
+
+export async function apiGetChannelResearch(q: string) {
+  return request<ChannelResearch>('GET', `/v1/research/channels?q=${encodeURIComponent(q)}`)
+}
+
+export async function apiResearchStatus() {
+  return request<{ mode: string; hasKey: boolean; entries: { key: string; source: string; updatedAt: number }[] }>('GET', '/v1/admin/research/status')
+}
+
+export async function apiRefreshResearch(topic?: string) {
+  return request<{ refreshed: number; errors?: string[]; skipped?: string | null; topic?: string }>('POST', '/v1/admin/research/refresh', topic ? { topic } : {})
+}
+
 export async function apiHealth() {
   return request<{ ok: boolean }>('GET', '/v1/health')
 }

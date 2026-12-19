@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Search, TrendingUp, Flame, Globe2, Calendar, ArrowUpRight, Lock, Target, Lightbulb, Video } from 'lucide-react'
@@ -6,7 +6,7 @@ import { Badge, Button, Card, Input, PageHeader, Tabs } from '../components/ui'
 import { channels, growingNiches } from '../lib/data'
 import { series } from '../lib/mock'
 import { useApp } from '../lib/store'
-import { ApiError, apiSpendCredits, hasApiToken } from '../lib/api'
+import { ApiError, apiGetTrendResearch, apiSpendCredits, hasApiToken, type TrendResearch } from '../lib/api'
 import { trackedChannelsFor, trendProfile } from '../lib/affiliate'
 import { UpgradeModal } from '../components/Upgrade'
 
@@ -22,9 +22,20 @@ export default function TrendFinder() {
   const [range, setRange] = useState('Past 12 months')
   const [region, setRegion] = useState('Worldwide')
   const [upgrade, setUpgrade] = useState(false)
+  const [live, setLive] = useState<TrendResearch | null>(null)
 
-  const data = useMemo(() => series(active + range, 52), [active, range])
+  const livePoints = live?.points
+  const data = useMemo(() => livePoints || series(active + range, 52), [livePoints, active, range])
   const outliers = useMemo(() => growingNiches.slice(0, 10).map(n => ({ ...n, spike: series('outlier' + n.topic, 26) })), [])
+
+  useEffect(() => {
+    let cancelled = false
+    if (!hasApiToken()) { setLive(null); return }
+    apiGetTrendResearch(active).then(d => {
+      if (!cancelled) setLive(d.source === 'youtube' && d.points && d.points.length >= 2 ? d : null)
+    }).catch(() => { if (!cancelled) setLive(null) })
+    return () => { cancelled = true }
+  }, [active])
 
   const run = async (term?: string) => {
     const t = (term ?? q).trim()
@@ -109,6 +120,9 @@ export default function TrendFinder() {
               <h2 className="text-lg font-bold">{active}</h2>
               <Badge tone={growth >= 0 ? 'green' : 'red'}><ArrowUpRight className="size-2.5" />{growth >= 0 ? '+' : ''}{growth}% {range.toLowerCase()}</Badge>
               <Badge>{region}</Badge>
+              {live && (
+                <Badge tone="green">Live YouTube data · updated {new Date(live.updatedAt || 0).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</Badge>
+              )}
             </div>
             <div className="h-[260px] w-full">
               <ResponsiveContainer width="100%" height="100%">

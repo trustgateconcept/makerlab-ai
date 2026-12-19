@@ -16,6 +16,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { scryptSync, randomBytes, randomUUID, createHash, timingSafeEqual } from 'node:crypto'
 import { mkdirSync, readFileSync, existsSync, statSync } from 'node:fs'
 import { dirname, join, normalize, resolve, extname } from 'node:path'
+import { createResearchService } from './research.mjs'
 import { fileURLToPath } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -111,6 +112,12 @@ CREATE TABLE IF NOT EXISTS password_resets (
   expires_at INTEGER NOT NULL,
   used_at INTEGER,
   created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS research_cache (
+  key TEXT PRIMARY KEY,
+  payload TEXT NOT NULL,
+  source TEXT NOT NULL,
+  fetched_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
 CREATE INDEX IF NOT EXISTS idx_ledger_user ON credit_ledger(user_id, id DESC);
@@ -302,6 +309,22 @@ function tickAutopilot() {
   }
 }
 setInterval(tickAutopilot, JOB_TICK_MS)
+
+// ---- research data service (P1): live YouTube cache, sample fallback -------
+const RESEARCH_TOPICS = (process.env.RESEARCH_TOPICS || 'chatgpt,ai tools,gut health,finance,sleep,history,productivity,faceless youtube').split(',').map(s => s.trim()).filter(Boolean)
+const research = createResearchService({
+  db,
+  apiKey: process.env.YOUTUBE_API_KEY || '',
+  baseUrl: process.env.YOUTUBE_API_BASE || undefined,
+  ttlMs: Number(process.env.RESEARCH_TTL_MS || 6 * 3600 * 1000),
+})
+if (process.env.YOUTUBE_API_KEY) {
+  setTimeout(() => {
+    research.refreshAll(RESEARCH_TOPICS)
+      .then(r => console.log('[research] boot refresh', JSON.stringify(r)))
+      .catch(e => console.error('[research] boot refresh failed', e.message))
+  }, 3000)
+}
 
 // ---- http plumbing ---------------------------------------------------------
 function safeJson(text, fallback) {
@@ -708,6 +731,35 @@ const server = createServer(async (req, res) => {
         db.prepare('DELETE FROM users WHERE id = ?').run(target.id)
       })
       return send(res, 200, { ok: true })
+    }
+
+    // -- research data (live YouTube cache, sample fallback) ------------------
+    if (req.method === 'GET' && path === '/v1/research/trends') {
+      const topic = String(url.searchParams.get('topic') || '').trim()
+      if (!topic) return send(res, 422, { error: 'invalid_topic', message: 'topic query param is required.' })
+      const data = await research.getTopic(topic)
+      if (!data) return send(res, 200, { source: 'sample', topic, updatedAt: null })
+      return send(res, 200, { ...data, topic })
+    }
+    if (req.method === 'GET' && path === '/v1/research/channels') {
+      const q = String(url.searchParams.get('q') || 'faceless youtube channels').trim()
+      const data = await research.getChannels(q)
+      if (!data) return send(res, 200, { source: 'sample', q, channels: [], updatedAt: null })
+      return send(res, 200, { ...data, q })
+    }
+    if (req.method === 'GET' && path === '/v1/admin/research/status') {
+      if (me.role !== 'admin') return send(res, 403, { error: 'admin_required', message: 'Only the workspace owner can view research status.' })
+      return send(res, 200, research.status())
+    }
+    if (req.method === 'POST' && path === '/v1/admin/research/refresh') {
+      if (me.role !== 'admin') return send(res, 403, { error: 'admin_required', message: 'Only the workspace owner can refresh research data.' })
+      const topic = String(body.topic || '').trim()
+      if (topic) {
+        const r = await research.refreshTopic(topic)
+        return send(res, 200, { refreshed: r && !r.skipped ? 1 : 0, skipped: r?.skipped || null, topic })
+      }
+      const r = await research.refreshAll(RESEARCH_TOPICS)
+      return send(res, 200, { refreshed: r.refreshed, errors: r.errors })
     }
 
     // -- autopilot publishing queue (Premium/Ultimate entitlement) ----------

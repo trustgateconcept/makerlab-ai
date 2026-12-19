@@ -113,7 +113,7 @@ check('free product export blocked with 402', freeExport.status === 402 && freeE
 // /v1/admin/users/:id/plan.
 const selfUp = await call('POST', '/v1/me/plan', { token, body: { plan: 'ultimate' } })
 check('non-admin self-upgrade blocked 403', selfUp.status === 403 && selfUp.json.error === 'admin_required', `status ${selfUp.status}`)
-const adminLogin = await call('POST', '/v1/auth/login', { body: { email: 'trustgateconcept@gmail.com', password: 'demo1234' } })
+const adminLogin = await call('POST', '/v1/auth/login', { body: { email: 'trustgateconcept@gmail.com', password: process.env.SMOKE_OWNER_PASSWORD || 'demo1234' } })
 check('owner admin login', adminLogin.status === 200 && adminLogin.json.user?.role === 'admin', `role=${adminLogin.json.user?.role}`)
 const upgraded = await call('POST', `/v1/admin/users/${reg.json.user.id}/plan`, { token: adminLogin.json.token, body: { plan: 'pro' } })
 check('plan switch to pro raises balances', upgraded.json.user?.usage?.videosLeft >= 80, `videosLeft=${upgraded.json.user?.usage?.videosLeft}`)
@@ -122,7 +122,7 @@ check('plan switch to pro raises balances', upgraded.json.user?.usage?.videosLef
 const prodJob = await call('POST', '/v1/jobs', { token, body: { type: 'product_export', input: { title: 'Smoke Guide', kind: 'Ebook', format: 'pdf', chapters: 7 } } })
 check('product export job queued on pro', prodJob.status === 201 && prodJob.json.job?.type === 'product_export', `status ${prodJob.status}`)
 const prodDone = prodJob.json.job ? await pollJob(token, prodJob.json.job.id) : null
-check('product job completes through packaging', prodDone.status === 'done' && prodDone.stage === 'done', `stage=${prodDone.stage}`)
+check('product job completes through packaging', prodDone?.status === 'done' && prodDone?.stage === 'done', `stage=${prodDone?.stage}`)
 const prodUsage = (await call('GET', '/v1/me/usage', { token })).json
 check('product credit charged in ledger (50 -> 49)', prodUsage.user?.usage?.productsLeft === 49 && prodUsage.ledger?.some(l => l.reason === 'job_charge' && l.kind === 'product' && l.delta === -1), `productsLeft=${prodUsage.user?.usage?.productsLeft}`)
 
@@ -158,6 +158,15 @@ const tempDel = await call('DELETE', `/v1/admin/users/${tempReg.json.user.id}`, 
 check('admin deletes user', tempDel.status === 200, `status ${tempDel.status}`)
 const tempLogin = await call('POST', '/v1/auth/login', { body: { email: `tempdel-${stamp}@example.com`, password: 'temp-pass-123' } })
 check('deleted user cannot sign in', tempLogin.status === 401, `status ${tempLogin.status}`)
+
+// Research (P1): sample fallback without a key/cache, admin refresh skips,
+// status is owner-only.
+const researchSample = await call('GET', `/v1/research/trends?topic=smoke-unique-${stamp}`, { token })
+check('research trends sample fallback', researchSample.status === 200 && researchSample.json.source === 'sample', `source=${researchSample.json.source}`)
+const researchRefresh = await call('POST', '/v1/admin/research/refresh', { token: adminLogin.json.token, body: { topic: `smoke-unique-${stamp}` } })
+check('admin research refresh skips without API key', researchRefresh.status === 200 && researchRefresh.json.refreshed === 0 && researchRefresh.json.skipped === 'no_api_key', `refreshed=${researchRefresh.json.refreshed}`)
+const researchStatusBlocked = await call('GET', '/v1/admin/research/status', { token })
+check('non-admin research status blocked 403', researchStatusBlocked.status === 403, `status ${researchStatusBlocked.status}`)
 
 // Auth rate limiting: repeated failed logins from one IP must hit 429 (last,
 // after every other login-dependent check has run).

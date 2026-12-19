@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Search, Play, Camera, SlidersHorizontal, TrendingUp, DollarSign, Users, ExternalLink, BadgeCheck, Target, Check } from 'lucide-react'
 import { Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Tabs, cn } from '../components/ui'
 import { channels, type Channel } from '../lib/data'
 import { channelFit } from '../lib/affiliate'
+import { apiGetChannelResearch, hasApiToken, type ChannelResearch } from '../lib/api'
+import { hashColor } from '../lib/mock'
 
 type Platform = 'youtube' | 'instagram'
 
@@ -21,12 +23,41 @@ export default function FacelessFinder() {
   const [affReady, setAffReady] = useState(false)
   const [insta, setInsta] = useState(false)
   const [active, setActive] = useState<Channel | null>(null)
+  const [live, setLive] = useState<ChannelResearch | null>(null)
 
   const niches = useMemo(() => ['All niches', ...Array.from(new Set(channels.map(c => c.niche)))], [])
-  const fits = useMemo(() => new Map(channels.map(c => [c.id, channelFit(c)])), [])
+  useEffect(() => {
+    let cancelled = false
+    if (platform !== 'youtube' || !hasApiToken()) { setLive(null); return }
+    const q = niche !== 'All niches' ? `${niche} faceless channel` : 'faceless youtube channels'
+    apiGetChannelResearch(q).then(d => {
+      if (!cancelled) setLive(d.source === 'youtube' && d.channels?.length ? d : null)
+    }).catch(() => { if (!cancelled) setLive(null) })
+    return () => { cancelled = true }
+  }, [platform, niche])
+
+  const liveChannels = useMemo<Channel[]>(() => {
+    if (platform !== 'youtube' || !live?.channels?.length) return []
+    return live.channels.map((c, i) => ({
+      id: `live-${i}-${c.name}`,
+      name: c.name,
+      handle: c.handle || `@${c.name.toLowerCase().replace(/[^a-z0-9]+/g, '')}`,
+      niche: niche !== 'All niches' ? niche : 'Faceless',
+      platform: 'youtube' as const,
+      subs: c.subs,
+      revenue: Math.round(c.subs * 0.011),
+      sellsProducts: false,
+      affiliates: false,
+      hasInstagram: false,
+      growth: Math.max(3, Math.min(60, c.videos ? Math.round((c.views / c.videos) / 300) : 10)),
+      gradient: hashColor(c.name),
+    }))
+  }, [live, niche, platform])
+
+  const fits = useMemo(() => new Map([...channels, ...liveChannels].map(c => [c.id, channelFit(c)])), [liveChannels])
 
   const results = useMemo(() => {
-    let rows = channels.filter(c => c.platform === platform)
+    let rows = (platform === 'youtube' && liveChannels.length ? liveChannels : channels).filter(c => c.platform === platform)
     if (q.trim()) {
       const s = q.toLowerCase()
       rows = rows.filter(c => c.name.toLowerCase().includes(s) || c.handle.includes(s) || c.niche.toLowerCase().includes(s))
@@ -37,7 +68,7 @@ export default function FacelessFinder() {
     if (affReady) rows = rows.filter(c => (fits.get(c.id)?.score ?? 0) >= 60)
     if (insta) rows = rows.filter(c => c.hasInstagram)
     return rows.sort((a, b) => sort.startsWith('Subscribers') ? b.subs - a.subs : sort.startsWith('Revenue') ? b.revenue - a.revenue : sort.startsWith('Affiliate') ? (fits.get(b.id)?.score ?? 0) - (fits.get(a.id)?.score ?? 0) : b.growth - a.growth)
-  }, [platform, q, niche, sort, products, affiliates, affReady, insta, fits])
+  }, [platform, q, niche, sort, products, affiliates, affReady, insta, fits, liveChannels])
 
   return (
     <div>
@@ -45,7 +76,7 @@ export default function FacelessFinder() {
         eyebrow="NicheFinder"
         title="Faceless Finder"
         sub="Discover faceless, AI-generated channels worth copying. Every channel is scored for affiliate fit — who sells, who promotes, and what is copyable."
-        right={<Badge tone="brand"><Users className="size-3" />{channels.length} channels in sample data</Badge>}
+        right={<Badge tone="brand"><Users className="size-3" />{platform === 'youtube' && liveChannels.length ? `${liveChannels.length} live channels` : `${channels.length} channels in sample data`}</Badge>}
       />
 
       <Card className="mb-4 p-4">
@@ -96,7 +127,7 @@ export default function FacelessFinder() {
         <div>
           <div className="mb-2 flex items-center justify-between">
             <span className="text-xs font-medium text-muted">{results.length} channels · {platform === 'youtube' ? 'YouTube' : 'Instagram'}</span>
-            <span className="text-xs text-muted">Sample data — replace with a real channel index</span>
+            <span className="text-xs text-muted">{platform === 'youtube' && live ? `Live YouTube data · updated ${new Date(live.updatedAt || 0).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : 'Sample data — replace with a real channel index'}</span>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

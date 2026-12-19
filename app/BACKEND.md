@@ -26,7 +26,7 @@ stops being authoritative.
 Verify the API on its own:
 
 ```bash
-npm run test:api   # 43 checks: auth lifecycle (change/reset), ledger, jobs, refund, spend/product metering, autopilot, admin-only plan grants + user management, rate limiting
+npm run test:api   # 46 checks: auth lifecycle (change/reset), ledger, jobs, refund, spend/product metering, autopilot, admin-only plan grants + user management, research fallback, rate limiting
 ```
 
 ## How it works
@@ -68,6 +68,8 @@ npm run test:api   # 43 checks: auth lifecycle (change/reset), ledger, jobs, ref
 | `POST /v1/me/plan` | Owner (admin role) self-switch only — 403 `admin_required` otherwise |
 | `POST /v1/admin/users/:id/plan` | Owner grants any user's plan + paid floors (audited) |
 | `GET /v1/admin/users` · `POST .../:id/role` · `POST .../:id/password` · `DELETE .../:id` | Owner-only user management (audited; self-delete/demote and last-admin deletion blocked) |
+| `GET /v1/research/trends?topic=` · `GET /v1/research/channels?q=` | Live YouTube cache (6h TTL, stale-while-revalidate) or `{source:'sample'}` fallback |
+| `GET /v1/admin/research/status` · `POST /v1/admin/research/refresh` | Owner-only: ingestion status + forced refresh (topics from `RESEARCH_TOPICS`) |
 | `POST/GET /v1/projects` | Per-user projects |
 | `POST /v1/jobs` · `GET /v1/jobs` · `GET /v1/jobs/:id` | `video_render` + `product_export` jobs, metered per type (`402` when out of that credit; Free has 0 product credits) |
 
