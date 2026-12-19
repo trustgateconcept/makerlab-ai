@@ -397,8 +397,9 @@ first real generation stage (TTS or images) inside the existing job contract.
   with a 1GB encrypted volume (scheduled snapshots). Incident contained during first boot: the
   `SEED_PASSWORD` secret hadn't landed, so the seeded owner briefly accepted the local default
   password — fixed by setting the secret, destroying the machine + volume, and reseeding fresh
-  (verified: default password → 401, owner secret governs). Custom-domain certs requested for
-  `nichepilotlab.com` + `www` (pending DNS at the registrar). Owner account starts Free on the
+  (verified: default password → 401, owner secret governs). Custom domains
+  `nichepilotlab.com` + `www` are DNS-wired at Namecheap (A/AAAA → Fly) with Let's Encrypt
+  certs issued and verified live; `getnichepilotlab.pro` redirect is the only loose end. Owner account starts Free on the
   fresh DB; admin self-switch to Ultimate is one Pricing click (admin endpoint).
 - **Plan privilege is owner-granted only** (owner decision, final-deployment rule): server
   `/v1/me/plan` requires the `admin` role (seeded owner account); anyone else's plan is changed via
