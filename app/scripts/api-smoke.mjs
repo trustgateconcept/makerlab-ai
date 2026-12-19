@@ -52,7 +52,7 @@ check('unauthenticated /v1/me is 401', unauth.status === 401)
 
 const reg = await call('POST', '/v1/auth/register', { body: { name: 'Smoke Tester', email, password: 'smoke-pass-123' } })
 check('register creates account', reg.status === 201 && !!reg.json.token, `status ${reg.status}`)
-const token = reg.json.token
+let token = reg.json.token
 check('free grant: 12 videos / 40 coach credits', reg.json.user?.usage?.videosLeft === 12 && reg.json.user?.usage?.coachCredits === 40)
 
 const dup = await call('POST', '/v1/auth/register', { body: { name: 'Dup', email, password: 'smoke-pass-123' } })
@@ -63,6 +63,15 @@ check('wrong password rejected (401)', badLogin.status === 401)
 
 const login = await call('POST', '/v1/auth/login', { body: { email, password: 'smoke-pass-123' } })
 check('login works', login.status === 200 && !!login.json.token)
+
+// Authenticated password change (ERP-style email auth): rotate, old dies, new works.
+const changedPw = await call('POST', '/v1/me/password', { token, body: { currentPassword: 'smoke-pass-123', newPassword: 'smoke-new-pass-456' } })
+check('change password works', changedPw.status === 200, `status ${changedPw.status}`)
+const oldLogin = await call('POST', '/v1/auth/login', { body: { email, password: 'smoke-pass-123' } })
+check('old password rejected after change', oldLogin.status === 401, `status ${oldLogin.status}`)
+const newLogin = await call('POST', '/v1/auth/login', { body: { email, password: 'smoke-new-pass-456' } })
+check('new password signs in', newLogin.status === 200 && !!newLogin.json.token)
+if (newLogin.json.token) token = newLogin.json.token
 
 const proj = await call('POST', '/v1/projects', { token, body: { type: 'video', title: 'Smoke project', payload: { topic: 'deep sea smoke test' } } })
 check('project created', proj.status === 201 && !!proj.json.id)
@@ -132,6 +141,12 @@ const sched2 = await call('POST', '/v1/autopilot/schedules', { token, body: { ti
 check('second schedule created', sched2.status === 201)
 const pub = await pollSchedule(token, sched2.json.schedule.id)
 check('schedule auto-publishes when due', pub?.status === 'published' && !!pub.publishedAt, `status ${pub?.status}`)
+
+// Forgot/reset by email code: generic 200 always; bogus code rejected.
+const forgot = await call('POST', '/v1/auth/forgot', { body: { email } })
+check('forgot-password returns generic 200', forgot.status === 200 && forgot.json.ok === true, `status ${forgot.status}`)
+const badReset = await call('POST', '/v1/auth/reset', { body: { email, code: '000000', newPassword: 'whatever-123' } })
+check('bogus reset code rejected 400', badReset.status === 400 && badReset.json.error === 'invalid_code', `status ${badReset.status}`)
 
 const projects = await call('GET', '/v1/projects', { token })
 check('projects list returns the project', projects.json.projects?.some(p => p.id === proj.json.id))

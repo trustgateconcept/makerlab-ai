@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { User, Bell, CreditCard, Users, Gauge, Sparkles, KeyRound, Palette, Plus, Trash2, Copy, HardDrive, Check, Eye, Type, Sun, Moon } from 'lucide-react'
 import { Badge, Button, Card, Field, Input, PageHeader, Progress, Select, ToggleRow, cn } from '../components/ui'
 import { useApp } from '../lib/store'
+import { ApiError, apiChangePassword, hasApiToken } from '../lib/api'
 import { useNavigate } from 'react-router-dom'
 
 const tabs = [
@@ -26,12 +27,32 @@ const characters = [
 ]
 
 export default function Settings() {
-  const { user, usage, toast, reset, prefs, setPrefs, config } = useApp()
+  const { user, usage, toast, reset, prefs, setPrefs, config, syncMe } = useApp()
   const nav = useNavigate()
   const [tab, setTab] = useState<TabId>('profile')
   const [name, setName] = useState(user?.name ?? '')
   const [email, setEmail] = useState(user?.email ?? '')
   const [notif, setNotif] = useState({ renders: true, weekly: true, product: false, offers: false })
+  const [pwCurrent, setPwCurrent] = useState('')
+  const [pwNew, setPwNew] = useState('')
+  const [pwConfirm, setPwConfirm] = useState('')
+  const [pwBusy, setPwBusy] = useState(false)
+
+  const changePassword = async () => {
+    if (pwNew.length < 8) { toast('New password must be at least 8 characters.', 'warn'); return }
+    if (pwNew !== pwConfirm) { toast('New passwords do not match.', 'warn'); return }
+    setPwBusy(true)
+    try {
+      await apiChangePassword(pwCurrent, pwNew)
+      setPwCurrent(''); setPwNew(''); setPwConfirm('')
+      await syncMe()
+      toast('Password changed. Other sessions were signed out.', 'success')
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : 'Password change failed — is the API server running?', 'warn')
+    } finally {
+      setPwBusy(false)
+    }
+  }
   const [apiKey] = useState('ml_live_sk_victor_demo_9f2c')
 
   return (
@@ -65,6 +86,24 @@ export default function Settings() {
               <div className="mt-5 flex gap-2">
                 <Button onClick={() => toast('Profile saved.', 'success')}>Save changes</Button>
                 <Button variant="danger" onClick={() => { reset(); nav('/login'); toast('Local session reset.', 'info') }}>Reset local data</Button>
+              </div>
+              <div className="mt-6 border-t border-line pt-5">
+                <h3 className="flex items-center gap-2 text-sm font-bold"><KeyRound className="size-4 text-brand" />Password</h3>
+                {user?.mustChangePassword && (
+                  <p className="mt-2 rounded-xl bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
+                    You signed in with the bootstrap password — set your own now to finish securing this account. The old one stops working as soon as you change it.
+                  </p>
+                )}
+                {hasApiToken() ? (
+                  <div className="mt-3 max-w-sm space-y-3">
+                    <Field label="Current password" htmlFor="pw-current"><Input id="pw-current" type="password" autoComplete="current-password" value={pwCurrent} onChange={e => setPwCurrent(e.target.value)} /></Field>
+                    <Field label="New password (8+ characters)" htmlFor="pw-new"><Input id="pw-new" type="password" autoComplete="new-password" value={pwNew} onChange={e => setPwNew(e.target.value)} /></Field>
+                    <Field label="Confirm new password" htmlFor="pw-confirm"><Input id="pw-confirm" type="password" autoComplete="new-password" value={pwConfirm} onChange={e => setPwConfirm(e.target.value)} /></Field>
+                    <Button loading={pwBusy} onClick={() => void changePassword()}>Change password</Button>
+                  </div>
+                ) : (
+                  <p className="mt-2 text-xs leading-relaxed text-muted">Password changes apply to server accounts — sign in on nichepilotlab.com (or a local API server) to manage your password. This browser is in local demo mode.</p>
+                )}
               </div>
             </Card>
           )}

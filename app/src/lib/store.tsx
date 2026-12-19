@@ -4,7 +4,7 @@ import { seedHistory } from './data'
 import { defaultConfig, mergeConfig, parseHex, shade, tint, toHex, type AppConfig, type ToolId, type ToolState } from './config'
 import { ApiError, apiLogin, apiLogout, apiMe, apiRegister, apiSetPlan, hasApiToken, setToken, type ServerUser } from './api'
 
-type User = { name: string; email: string; plan: Plan }
+type User = { name: string; email: string; plan: Plan; mustChangePassword?: boolean }
 type Usage = { videosLeft: number; coachCredits: number; images: number; trendSearches: number; websiteBuilds: number; minutes: number; productsLeft: number }
 type Toast = { id: number; message: string; kind: 'info' | 'success' | 'warn' }
 export type Prefs = { textScale: 'default' | 'large' | 'xlarge'; highContrast: boolean; reduceMotion: boolean; theme: 'light' | 'dark' }
@@ -18,7 +18,7 @@ type State = {
   config: AppConfig
   // With a password the API server is authoritative (register-on-first-login
   // for the demo). Without a reachable server, falls back to local demo mode.
-  login: (name: string, email: string, password?: string) => Promise<boolean>
+  login: (name: string, email: string, password?: string) => Promise<'ok' | 'change-required' | false>
   logout: () => void
   syncMe: () => Promise<boolean>
   upgrade: (plan: Plan) => boolean
@@ -157,15 +157,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       const n = name.trim() || em.split('@')[0] || 'there'
       const applyServer = (su: ServerUser) => {
-        setUser({ name: su.name, email: su.email, plan: (su.plan as Plan) || 'free' })
+        setUser({ name: su.name, email: su.email, plan: (su.plan as Plan) || 'free', mustChangePassword: su.mustChangePassword })
         setUsage(su.usage)
+        return su
       }
       if (password) {
         try {
           const r = await apiLogin(em, password)
           setToken(r.token)
-          applyServer(r.user)
-          return true
+          const su = applyServer(r.user)
+          return su.mustChangePassword ? 'change-required' : 'ok'
         } catch (e) {
           if (e instanceof ApiError && e.status !== 404) {
             // Server answered: unknown account or wrong password. Try
@@ -175,8 +176,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
             try {
               const r = await apiRegister(n, em, password)
               setToken(r.token)
-              applyServer(r.user)
-              return true
+              const su = applyServer(r.user)
+              return su.mustChangePassword ? 'change-required' : 'ok'
             } catch {
               toast('Could not sign in. Check your password — if this email is registered, the password must match.', 'warn')
               return false
@@ -185,9 +186,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
           // Network error: server not running -> local demo mode below.
         }
       }
-      setUser({ name: n, email: em, plan: 'free' })
+      const bootstrapPw = password === 'demo1234'
+      setUser({ name: n, email: em, plan: 'free', mustChangePassword: bootstrapPw })
       setUsage(usageFor(config.limits))
-      return true
+      return bootstrapPw ? 'change-required' : 'ok'
     },
     logout() {
       void apiLogout()
@@ -196,7 +198,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     async syncMe() {
       try {
         const { user: su } = await apiMe()
-        setUser({ name: su.name, email: su.email, plan: (su.plan as Plan) || 'free' })
+        setUser({ name: su.name, email: su.email, plan: (su.plan as Plan) || 'free', mustChangePassword: su.mustChangePassword })
         setUsage(su.usage)
         return true
       } catch {
@@ -223,7 +225,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }))
       }
       void apiSetPlan(plan).then(({ user: su }) => {
-        setUser(u => (u ? { ...u, plan: su.plan as Plan } : u))
+        setUser(u => (u ? { ...u, plan: su.plan as Plan, mustChangePassword: su.mustChangePassword } : u))
         setUsage(su.usage)
       }).catch(e => {
         if (e instanceof ApiError && e.status === 403) {

@@ -20,7 +20,7 @@ export type ServerUsage = {
   productsLeft: number
 }
 
-export type ServerUser = { id: string; name: string; email: string; plan: string; role?: string; usage: ServerUsage }
+export type ServerUser = { id: string; name: string; email: string; plan: string; role?: string; mustChangePassword?: boolean; usage: ServerUsage }
 
 export type ServerJob = {
   id: string
@@ -147,6 +147,18 @@ export async function apiCreateSchedule(input: { title: string; platform: 'youtu
 
 export async function apiCancelSchedule(id: string) {
   return request<{ schedule: ServerSchedule }>('POST', `/v1/autopilot/schedules/${id}/cancel`)
+}
+
+export async function apiChangePassword(currentPassword: string, newPassword: string) {
+  return request<{ user: ServerUser }>('POST', '/v1/me/password', { currentPassword, newPassword })
+}
+
+export async function apiForgotPassword(email: string) {
+  return request<{ ok: boolean }>('POST', '/v1/auth/forgot', { email })
+}
+
+export async function apiResetPassword(email: string, code: string, newPassword: string) {
+  return request<{ ok: boolean }>('POST', '/v1/auth/reset', { email, code, newPassword })
 }
 
 export async function apiHealth() {

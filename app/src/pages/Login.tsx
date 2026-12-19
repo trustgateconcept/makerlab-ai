@@ -3,15 +3,21 @@ import { useNavigate } from 'react-router-dom'
 import { Sparkles, ArrowRight, Star } from 'lucide-react'
 import { Button, Input, Field } from '../components/ui'
 import { useApp } from '../lib/store'
+import { ApiError, apiForgotPassword, apiResetPassword } from '../lib/api'
 
 export default function Login() {
-  const { login, config } = useApp()
+  const { login, config, toast } = useApp()
   const nav = useNavigate()
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [showReset, setShowReset] = useState(false)
+  const [resetCode, setResetCode] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [resetBusy, setResetBusy] = useState(false)
+  const [notice, setNotice] = useState('')
   const parts = config.brand.name.trim().split(/\s+/)
   const lastWord = parts.length > 1 ? parts.pop()! : ''
   const firstWords = parts.join(' ')
@@ -19,11 +25,17 @@ export default function Login() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
+    setNotice('')
     setBusy(true)
     try {
-      const ok = await login(name, email, password || undefined)
-      if (ok) {
+      const res = await login(name, email, password || undefined)
+      if (res === 'ok') {
         nav('/dashboard')
+        return
+      }
+      if (res === 'change-required') {
+        toast('Welcome — set your own password to finish securing this account.', 'warn')
+        nav('/settings')
         return
       }
       setError('Could not sign in. Check your password — if this email is already registered, the password must match it exactly. New here? Use a password of 8+ characters and your first sign-in creates the account.')
@@ -31,6 +43,40 @@ export default function Login() {
       setError('Sign-in failed unexpectedly. Please try again.')
     } finally {
       setBusy(false)
+    }
+  }
+
+  const requestCode = async () => {
+    if (!email.trim()) { setError('Enter your email above first, then request a code.'); return }
+    setResetBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      await apiForgotPassword(email.trim())
+      setNotice('If an account exists for that email, a 6-digit code is on its way (valid 15 minutes).')
+    } catch {
+      setError('Could not request a code — the API server may be unreachable.')
+    } finally {
+      setResetBusy(false)
+    }
+  }
+
+  const doReset = async () => {
+    if (resetCode.trim().length !== 6) { setError('Enter the 6-digit code from your email.'); return }
+    if (newPassword.length < 8) { setError('New password must be at least 8 characters.'); return }
+    setResetBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      await apiResetPassword(email.trim(), resetCode.trim(), newPassword)
+      setNotice('Password updated — sign in with your new password.')
+      setPassword('')
+      setResetCode('')
+      setNewPassword('')
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Reset failed — is the API server running?')
+    } finally {
+      setResetBusy(false)
     }
   }
 
@@ -53,11 +99,35 @@ export default function Login() {
             <Field label="Password" htmlFor="login-password" hint="New here? Your first sign-in creates your free account.">
               <Input id="login-password" type="password" value={password} onChange={e => { setPassword(e.target.value); setError('') }} placeholder="Your password" autoComplete="current-password" />
             </Field>
+            <div className="flex justify-end">
+              <button type="button" onClick={() => setShowReset(s => !s)} className="text-xs font-medium text-brand hover:underline underline-offset-2">Forgot password?</button>
+            </div>
             <Button className="w-full" size="lg" type="submit" loading={busy} disabled={busy}>Sign in <ArrowRight className="size-4" /></Button>
           </form>
           {error && (
             <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm leading-relaxed text-red-800">
               {error}
+            </div>
+          )}
+          {notice && (
+            <div role="status" className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm leading-relaxed text-emerald-900">
+              {notice}
+            </div>
+          )}
+          {showReset && (
+            <div className="mt-4 rounded-xl border border-line bg-panel p-4">
+              <div className="text-sm font-bold">Reset by email code</div>
+              <p className="mt-1 text-xs leading-relaxed text-muted">We&apos;ll email a 6-digit code to the address above (valid 15 minutes). No account for that email? Nothing is sent.</p>
+              <div className="mt-3 space-y-3">
+                <Button size="sm" variant="outline" loading={resetBusy} onClick={() => void requestCode()}>Email me a code</Button>
+                <Field label="6-digit code" htmlFor="reset-code">
+                  <Input id="reset-code" inputMode="numeric" maxLength={6} value={resetCode} onChange={e => setResetCode(e.target.value)} placeholder="123456" />
+                </Field>
+                <Field label="New password (8+ characters)" htmlFor="reset-new">
+                  <Input id="reset-new" type="password" autoComplete="new-password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="Your new password" />
+                </Field>
+                <Button size="sm" loading={resetBusy} onClick={() => void doReset()}>Reset password</Button>
+              </div>
             </div>
           )}
           <div className="mt-5 flex items-center gap-2 rounded-xl border border-line bg-surface p-3 text-xs text-muted">

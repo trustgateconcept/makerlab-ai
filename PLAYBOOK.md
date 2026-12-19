@@ -40,7 +40,7 @@ same screens, but balances are browser-held and self-attested.
 Quality pipeline (runs alongside, gates every change):
   npm run build     → tsc -b + vite build        (typecheck + bundle)
   npm run check:a11y→ axe-core + custom rules    (12px floor, AA, 24px targets)
-  npm run test:api  → live API smoke test        (32 checks, needs server up)
+  npm run test:api  → live API smoke test        (37 checks, needs server up)
 ```
 
 Ports: SPA dev `5199` (whatever Vite prints), API `8787`. The SPA never calls
@@ -100,7 +100,7 @@ app/
     data/makerlab.db        SQLite state (git-ignored; created on first boot)
   scripts/
     a11y.mjs                legibility gate (Playwright-core + axe-core, Edge)
-    api-smoke.mjs           API verification (32 checks)
+    api-smoke.mjs           API verification (37 checks)
   vite.config.ts            dev/preview proxy /v1 + /health → :8787
   BACKEND.md                server run notes + API surface
 recon/FEATURES.md           feature map from the live reference product (research)
@@ -210,6 +210,8 @@ builds, 0 product exports (paywall at export). Paid-plan floors (demo endpoint):
 |---|---|---|
 | `GET /health` `/v1/health` | public | `{ok, service, db, jobs:{status:count}}` |
 | `POST /v1/auth/register` | public | `{name,email,password}` → 201 `{token,user}`; 409 duplicate; 422 validation |
+| `POST /v1/me/password` | bearer | change password `{currentPassword,newPassword}` (clears forced-change flag; other sessions revoked) |
+| `POST /v1/auth/forgot` · `/reset` | public | email-code reset: generic 200 always; code hashed, 15-min expiry; delivery via Resend when `RESEND_API_KEY` set, else dev-logged |
 | `POST /v1/auth/login` | public | `{email,password}` → 200 `{token,user}`; 401 generic |
 | `POST /v1/auth/logout` | bearer | revokes session → 204 |
 | `GET /v1/me` | bearer | `{user:{…,usage:{…}}}` |
@@ -322,7 +324,7 @@ reverse-proxy `/v1` to the API or set `VITE_API_URL`. Back up `makerlab.db`
 
 ## 10. Verification ledger (evidence, Dec 2026)
 
-- `npm run test:api` → **32/32 PASS** (health, 401 unauth, register 201, Free grant 12/40, duplicate 409, wrong-password 401, login, project create, job queued, server charge 12→11, ledger charge row, job done at 100%, `__FAIL__` job failed, refund nets balance back, trend spend 20→19 + ledger row + drain→402, free product export 402, Pro grant ≥80, pro product export done 50→49, non-premium schedule 403, premium schedule→cancelled, due schedule auto-published, non-admin self-upgrade→403, owner admin login+grant, project list)
+- `npm run test:api` → **37/37 PASS** (health, 401 unauth, register 201, Free grant 12/40, duplicate 409, wrong-password 401, login, password change + old-rejected + new-login, project create, job queued, server charge 12→11, ledger charge row, job done at 100%, `__FAIL__` job failed, refund nets balance back, trend spend 20→19 + ledger row + drain→402, free product export 402, Pro grant ≥80, pro product export done 50→49, non-premium schedule 403, premium schedule→cancelled, due schedule auto-published, non-admin self-upgrade→403, owner admin login+grant, forgot generic 200 + bogus reset 400, project list)
 - Browser E2E (dev server + API): API login as Victor → password field present, token stored, sidebar shows server balances → wizard completed → job `done/100%`, ledger `job_charge −1` balance_after 5, UI re-synced to 5, zero console errors
 - `npm run build` → clean (tsc + Vite; only the known chunk-size advisory)
 - `npm run lint` → clean except pre-existing Fast-Refresh advisory in `ui.tsx`
@@ -382,7 +384,7 @@ first real generation stage (TTS or images) inside the existing job contract.
   `plan_required` otherwise — Pro now sees the locked variant). UI: composer with slot suggestions,
   grouped queue (Coming up / Published / Cancelled) auto-refreshing every 8s, stats, next-production
   stages, and a **Draft library** fed by History (Hero 1/2 outputs) that loads into the composer.
-  Verified in-browser: Pro lock → upgrade → schedule in 10s → server published it. Smoke 32 checks.
+  Verified in-browser: Pro lock → upgrade → schedule in 10s → server published it. Smoke 37 checks.
 - **Mantra (owner decision, Dec 2026):** "Research a niche, Create a Product or Offer, Run on
   Autopilot" — short form **Research · Create · Run on Autopilot** (brand tagline, browser title,
   login headline, dashboard sub). Sidebar groups are ordered to match: Research → Create → Run on
@@ -415,6 +417,10 @@ first real generation stage (TTS or images) inside the existing job contract.
   the public Fly backend's owner password is the owner's `SEED_PASSWORD` secret, never `demo1234`.
   Sign-in failures render inline on `/login` (role=alert) — toasts only exist inside the app
   shell, so login errors must not rely on them (reproduced live: wrong password failed silently).
+  Email auth completed the same pass: bootstrap `demo1234` login forces a change (Settings →
+  Password, `password_is_default` flag), authenticated change-password revokes other sessions,
+  and forgot/reset works by 6-digit email code (Resend delivery when `RESEND_API_KEY` is set,
+  dev-logged otherwise) — verified end-to-end locally including old-password rejection.
 - **Live testing:** the Phase-1 server also serves the built SPA (`dist/`) on one origin
   (`npm run build && npm run server`) for local full-stack testing. The permanent public URL is
   **GitHub Pages: https://trustgateconcept.github.io/makerlab-ai/** (repo `trustgateconcept/makerlab-ai`,

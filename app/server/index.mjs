@@ -104,6 +104,14 @@ CREATE TABLE IF NOT EXISTS schedules (
   updated_at INTEGER NOT NULL,
   published_at INTEGER
 );
+CREATE TABLE IF NOT EXISTS password_resets (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code_hash TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  used_at INTEGER,
+  created_at INTEGER NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
 CREATE INDEX IF NOT EXISTS idx_ledger_user ON credit_ledger(user_id, id DESC);
 CREATE INDEX IF NOT EXISTS idx_projects_user ON projects(user_id, created_at DESC);
@@ -158,11 +166,16 @@ if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === 'role')) 
 // The seeded demo account is the workspace owner.
 db.exec("UPDATE users SET role='admin' WHERE email='trustgateconcept@gmail.com'")
 
-function createUser(name, email, password, role = 'user') {
+// Forced-change flag: 1 while an account still uses the seeded default password.
+if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === 'password_is_default')) {
+  db.exec('ALTER TABLE users ADD COLUMN password_is_default INTEGER NOT NULL DEFAULT 0')
+}
+
+function createUser(name, email, password, role = 'user', isDefaultPassword = false) {
   const id = randomUUID()
   const salt = randomBytes(16).toString('hex')
-  db.prepare('INSERT INTO users (id, name, email, password_hash, salt, plan, role, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(id, name, email, hashPassword(password, salt), salt, 'free', role, now())
+  db.prepare('INSERT INTO users (id, name, email, password_hash, salt, plan, role, password_is_default, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(id, name, email, hashPassword(password, salt), salt, 'free', role, isDefaultPassword ? 1 : 0, now())
   grantFreePlan(id)
   audit(id, 'user.registered', { email, plan: 'free' })
   return id
@@ -171,6 +184,7 @@ function createUser(name, email, password, role = 'user') {
 function publicUser(u) {
   return {
     id: u.id, name: u.name, email: u.email, plan: u.plan, role: u.role ?? 'user',
+    mustChangePassword: u.password_is_default === 1,
     usage: {
       videosLeft: u.videos_left, coachCredits: u.coach_credits, images: u.images_left,
       trendSearches: u.trend_searches_left, websiteBuilds: u.website_builds_left, minutes: u.minutes_used,
@@ -225,7 +239,7 @@ function withTransaction(fn) {
 const SEED_OWNER_EMAIL = process.env.SEED_OWNER_EMAIL || 'trustgateconcept@gmail.com'
 if (process.env.SEED_DEMO !== '0' && !db.prepare('SELECT id FROM users WHERE email = ?').get(SEED_OWNER_EMAIL)) {
   const seedPassword = process.env.SEED_PASSWORD || 'demo1234'
-  const id = createUser(process.env.SEED_OWNER_NAME || 'Owner', SEED_OWNER_EMAIL, seedPassword, 'admin')
+  const id = createUser(process.env.SEED_OWNER_NAME || 'Owner', SEED_OWNER_EMAIL, seedPassword, 'admin', !process.env.SEED_PASSWORD)
   console.log(`[seed] owner account ${SEED_OWNER_EMAIL} created (${id})${process.env.SEED_PASSWORD ? '' : ' password: demo1234'}`)
 }
 
@@ -420,6 +434,61 @@ const server = createServer(async (req, res) => {
       return send(res, 200, { token, user: publicUser(user) })
     }
 
+    // Email-code password reset (ERP-style). Always responds 200 generically
+    // (no account enumeration). Delivery: Resend when RESEND_API_KEY is set
+    // (from RESET_FROM_EMAIL or noreply@nichepilotlab.com); otherwise the code
+    // is logged server-side for local dev only.
+    if (req.method === 'POST' && path === '/v1/auth/forgot') {
+      const email = String(body.email || '').trim().toLowerCase()
+      const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email)
+      if (user) {
+        const code = String(Math.floor(100000 + Math.random() * 900000))
+        db.prepare('INSERT INTO password_resets (id, user_id, code_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)')
+          .run(randomUUID(), user.id, sha(`${user.id}:${code}`), now() + 15 * 60 * 1000, now())
+        audit(user.id, 'password.reset_requested', {})
+        if (process.env.RESEND_API_KEY) {
+          try {
+            await fetch('https://api.resend.com/emails', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json', authorization: `Bearer ${process.env.RESEND_API_KEY}` },
+              body: JSON.stringify({
+                from: process.env.RESET_FROM_EMAIL || 'NichePilot Lab <noreply@nichepilotlab.com>',
+                to: [email],
+                subject: 'Your NichePilot Lab password reset code',
+                text: `Your password reset code is ${code}. It expires in 15 minutes. If you did not request this, ignore this email.`,
+              }),
+            })
+          } catch (e) { console.error('[auth] reset email failed', e) }
+        } else {
+          console.log(`[auth] password reset code for ${email}: ${code}`)
+        }
+      }
+      return send(res, 200, { ok: true })
+    }
+
+    if (req.method === 'POST' && path === '/v1/auth/reset') {
+      const email = String(body.email || '').trim().toLowerCase()
+      const code = String(body.code || '').trim()
+      const next = String(body.newPassword || '')
+      if (next.length < 8) return send(res, 422, { error: 'weak_password', message: 'New password must be at least 8 characters.' })
+      const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email)
+      const invalid = () => send(res, 400, { error: 'invalid_code', message: 'That code is invalid or expired. Request a new one.' })
+      if (!user || !code) return invalid()
+      const row = db.prepare('SELECT * FROM password_resets WHERE user_id = ? AND used_at IS NULL ORDER BY created_at DESC LIMIT 1').get(user.id)
+      if (!row || row.expires_at < now()) return invalid()
+      const expected = Buffer.from(row.code_hash)
+      const given = Buffer.from(sha(`${user.id}:${code}`))
+      if (expected.length !== given.length || !timingSafeEqual(expected, given)) return invalid()
+      const salt = randomBytes(16).toString('hex')
+      withTransaction(() => {
+        db.prepare('UPDATE users SET password_hash = ?, salt = ?, password_is_default = 0 WHERE id = ?').run(hashPassword(next, salt), salt, user.id)
+        db.prepare('UPDATE password_resets SET used_at = ? WHERE id = ?').run(now(), row.id)
+        db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id)
+        audit(user.id, 'password.reset', {})
+      })
+      return send(res, 200, { ok: true })
+    }
+
     if (req.method === 'POST' && path === '/v1/auth/logout') {
       const header = req.headers.authorization || ''
       if (header.startsWith('Bearer ')) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha(header.slice(7).trim()))
@@ -530,6 +599,25 @@ const server = createServer(async (req, res) => {
         if (!job) return send(res, 404, { error: 'not_found', message: 'Job not found.' })
         return send(res, 200, { job: jobView(job) })
       }
+    }
+
+    // Authenticated password change (clears the forced-change flag; other
+    // sessions are revoked, the current one survives).
+    if (req.method === 'POST' && path === '/v1/me/password') {
+      const current = String(body.currentPassword || '')
+      const next = String(body.newPassword || '')
+      if (next.length < 8) return send(res, 422, { error: 'weak_password', message: 'New password must be at least 8 characters.' })
+      const fresh = db.prepare('SELECT * FROM users WHERE id = ?').get(me.id)
+      const ok = timingSafeEqual(Buffer.from(hashPassword(current, fresh.salt)), Buffer.from(fresh.password_hash))
+      if (!ok) return send(res, 401, { error: 'invalid_current', message: 'Current password is incorrect.' })
+      const salt = randomBytes(16).toString('hex')
+      const currentToken = (req.headers.authorization || '').replace(/^Bearer\s*/, '')
+      withTransaction(() => {
+        db.prepare('UPDATE users SET password_hash = ?, salt = ?, password_is_default = 0 WHERE id = ?').run(hashPassword(next, salt), salt, me.id)
+        db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').run(me.id, sha(currentToken))
+        audit(me.id, 'password.changed', {})
+      })
+      return send(res, 200, { user: publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(me.id)) })
     }
 
     // -- autopilot publishing queue (Premium/Ultimate entitlement) ----------
