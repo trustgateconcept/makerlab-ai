@@ -46,7 +46,7 @@ export function createResearchService({
   async function yt(path, params) {
     const url = `${baseUrl}${path}?${new URLSearchParams({ ...params, key: apiKey })}`
     const res = await fetchImpl(url)
-    if (!res.ok) throw new Error(`YouTube API ${res.status} on ${path}`)
+    if (!res.ok) throw new Error(`YouTube API ${res.status} on ${path}: ${(await res.text()).slice(0, 300)}`)
     return res.json()
   }
 
