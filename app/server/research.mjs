@@ -24,6 +24,14 @@ export function createResearchService({
   log = console.log,
 }) {
   const inflight = new Map()
+  // Quota guard: once Google reports quotaExceeded / dailyLimitExceeded we
+  // stop calling until the Pacific-midnight reset (quota resets then).
+  let quotaBlockedUntil = 0
+  const quotaResetAt = (t) => {
+    const d = new Date(t)
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1, 8, 0, 0)
+  }
+  const isQuotaError = (e) => /quota/i.test(String(e && e.message || ''))
 
   function getCached(key) {
     const row = db.prepare('SELECT * FROM research_cache WHERE key = ?').get(key)
@@ -59,23 +67,40 @@ export function createResearchService({
 
   async function refreshTopic(topic) {
     if (!apiKey) return { skipped: 'no_api_key' }
+    const t0 = now()
+    if (quotaBlockedUntil > t0) return { skipped: 'quota_exceeded' }
     const key = `topic:${topic.toLowerCase()}`
     return singleFlight(key, async () => {
       const publishedAfter = new Date(now() - 30 * 864e5).toISOString()
-      const search = await yt('/search', { part: 'snippet', type: 'video', q: topic, order: 'viewCount', maxResults: '10', publishedAfter })
-      const ids = (search.items || []).map(i => i.id?.videoId).filter(Boolean)
+      const searchItems = []
       let videos = []
+      try {
+        const search = await yt('/search', { part: 'snippet', type: 'video', q: topic, order: 'viewCount', maxResults: '10', publishedAfter })
+        for (const i of (search.items || [])) {
+          if (i.id?.videoId) searchItems.push({ id: i.id.videoId, title: i.snippet?.title || 'Untitled', channel: i.snippet?.channelTitle || '', publishedAt: i.snippet?.publishedAt || '' })
+        }
+      } catch (e) {
+        if (isQuotaError(e)) { quotaBlockedUntil = quotaResetAt(now()); log(`[research] quota guard ON until ${new Date(quotaBlockedUntil).toISOString()} (${topic})`) }
+        throw e
+      }
+      const ids = searchItems.map(i => i.id)
       if (ids.length) {
-        const detail = await yt('/videos', { part: 'statistics,snippet', id: ids.join(',') })
-        videos = (detail.items || []).map(v => ({
-          title: v.snippet?.title || 'Untitled',
-          channel: v.snippet?.channelTitle || '',
-          views: Number(v.statistics?.viewCount || 0),
-          likes: Number(v.statistics?.likeCount || 0),
-          comments: Number(v.statistics?.commentCount || 0),
-          publishedAt: v.snippet?.publishedAt || '',
-          url: `https://www.youtube.com/watch?v=${v.id}`,
-        }))
+        try {
+          const detail = await yt('/videos', { part: 'statistics,snippet', id: ids.join(',') })
+          videos = (detail.items || []).map(v => ({
+            title: v.snippet?.title || 'Untitled',
+            channel: v.snippet?.channelTitle || '',
+            views: Number(v.statistics?.viewCount || 0),
+            likes: Number(v.statistics?.likeCount || 0),
+            comments: Number(v.statistics?.commentCount || 0),
+            publishedAt: v.snippet?.publishedAt || '',
+            url: `https://www.youtube.com/watch?v=${v.id}`,
+          }))
+        } catch (e) {
+          if (isQuotaError(e)) { quotaBlockedUntil = quotaResetAt(now()); log(`[research] quota guard ON until ${new Date(quotaBlockedUntil).toISOString()} (${topic})`) }
+          // Fall back to search-only rows: titles/channels are real data.
+          videos = searchItems.map(i => ({ title: i.title, channel: i.channel, views: 0, likes: 0, comments: 0, publishedAt: i.publishedAt, url: `https://www.youtube.com/watch?v=${i.id}` }))
+        }
       }
       const maxViews = Math.max(1, ...videos.map(v => v.views))
       const points = [...videos]
@@ -105,22 +130,35 @@ export function createResearchService({
 
   async function refreshChannels(q) {
     if (!apiKey) return { skipped: 'no_api_key' }
+    if (quotaBlockedUntil > now()) return { skipped: 'quota_exceeded' }
     const key = `channels:${q.toLowerCase()}`
     return singleFlight(key, async () => {
-      const search = await yt('/search', { part: 'snippet', type: 'channel', q, maxResults: '12' })
-      const ids = (search.items || []).map(i => i.id?.channelId).filter(Boolean)
+      let searchItems = []
       let channels = []
+      try {
+        const search = await yt('/search', { part: 'snippet', type: 'channel', q, maxResults: '12' })
+        searchItems = (search.items || []).filter(i => i.id?.channelId).map(i => ({ id: i.id.channelId, title: i.snippet?.title || 'Channel', customUrl: i.snippet?.customUrl || '', publishedAt: i.snippet?.publishedAt || '', thumbnail: i.snippet?.thumbnails?.default?.url || '' }))
+      } catch (e) {
+        if (isQuotaError(e)) { quotaBlockedUntil = quotaResetAt(now()); log(`[research] quota guard ON until ${new Date(quotaBlockedUntil).toISOString()} (channels)`) }
+        throw e
+      }
+      const ids = searchItems.map(i => i.id)
       if (ids.length) {
-        const detail = await yt('/channels', { part: 'snippet,statistics', id: ids.join(',') })
-        channels = (detail.items || []).map(c => ({
-          name: c.snippet?.title || 'Channel',
-          handle: c.snippet?.customUrl || '',
-          subs: Number(c.statistics?.subscriberCount || 0),
-          views: Number(c.statistics?.viewCount || 0),
-          videos: Number(c.statistics?.videoCount || 0),
-          publishedAt: c.snippet?.publishedAt || '',
-          thumbnail: c.snippet?.thumbnails?.default?.url || '',
-        }))
+        try {
+          const detail = await yt('/channels', { part: 'snippet,statistics', id: ids.join(',') })
+          channels = (detail.items || []).map(c => ({
+            name: c.snippet?.title || 'Channel',
+            handle: c.snippet?.customUrl || '',
+            subs: Number(c.statistics?.subscriberCount || 0),
+            views: Number(c.statistics?.viewCount || 0),
+            videos: Number(c.statistics?.videoCount || 0),
+            publishedAt: c.snippet?.publishedAt || '',
+            thumbnail: c.snippet?.thumbnails?.default?.url || '',
+          }))
+        } catch (e) {
+          if (isQuotaError(e)) { quotaBlockedUntil = quotaResetAt(now()); log(`[research] quota guard ON until ${new Date(quotaBlockedUntil).toISOString()} (channels)`) }
+          channels = searchItems.map(i => ({ name: i.title, handle: i.customUrl, subs: 0, views: 0, videos: 0, publishedAt: i.publishedAt, thumbnail: i.thumbnail }))
+        }
       }
       const payload = { q, channels }
       putCache(key, payload, 'youtube')
@@ -162,15 +200,19 @@ export function createResearchService({
   async function refreshAll(topics) {
     let refreshed = 0
     const errors = []
+    let skipped = 0
     for (const topic of topics) {
+      if (quotaBlockedUntil > now()) { skipped = topics.length - refreshed - errors.length; break }
       try {
         const r = await refreshTopic(topic)
         if (r && !r.skipped) refreshed++
+        else if (r?.skipped) skipped++
       } catch (e) {
         errors.push(`${topic}: ${e.message}`)
+        if (isQuotaError(e)) break
       }
     }
-    return { refreshed, errors }
+    return { refreshed, errors, skipped }
   }
 
   function status() {
@@ -178,6 +220,7 @@ export function createResearchService({
     return {
       mode: apiKey ? 'live' : 'sample',
       hasKey: !!apiKey,
+      quotaBlockedUntil: quotaBlockedUntil || null,
       entries: rows.map(r => ({ key: r.key, source: r.source, updatedAt: r.fetched_at })),
     }
   }
